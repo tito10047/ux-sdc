@@ -12,7 +12,12 @@
 namespace Tito10047\UX\Sdc\Tests\Integration;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bridge\Twig\Mime\BodyRenderer;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Mailer\EventListener\MessageListener;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -67,7 +72,26 @@ final class IsolatedRenderIntegrationTest extends IntegrationTestCase
             $this->markTestSkipped('symfony/mailer is not installed.');
         }
 
-        self::bootKernel(['framework' => ['mailer' => ['dsn' => 'null://null']]]);
+        self::bootKernel([
+            'framework' => ['mailer' => ['dsn' => 'null://null']],
+            'compiler_passes' => [new class () implements CompilerPassInterface {
+                // TwigBundle wires Mailer only when symfony/mailer is a
+                // requirement of the application (ContainerBuilder::willBeAvailable()),
+                // which it is not here, a dev requirement of a bundle: register
+                // what its mailer.php would, before the bundle decorates it.
+                public function process(ContainerBuilder $container): void
+                {
+                    if ($container->has('twig.mime_body_renderer')) {
+                        return;
+                    }
+                    $container->register('twig.mime_body_renderer', BodyRenderer::class)
+                        ->setArguments([new Reference('twig')]);
+                    $container->register('twig.mailer.message_listener', MessageListener::class)
+                        ->setArguments([null, new Reference('twig.mime_body_renderer')])
+                        ->addTag('kernel.event_subscriber');
+                }
+            }],
+        ]);
         $container = self::getContainer();
 
         $registry = $container->get(AssetRegistry::class);
