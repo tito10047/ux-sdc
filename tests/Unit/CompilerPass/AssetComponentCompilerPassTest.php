@@ -29,6 +29,9 @@ use Tito10047\UX\Sdc\Service\StimulusControllerNameResolver;
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Own\OwnMethod;
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Plain\Plain;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Alert\Alert;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\Feed;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\FeedItem;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\MissingChild;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Homepage\HomepageAction;
 
 #[Asset(path: 'test.css', priority: 5)]
@@ -213,6 +216,45 @@ final class AssetComponentCompilerPassTest extends TestCase
         $this->assertSame([], $definition->getArgument('$twigRoots'));
         $this->assertSame([], $definition->getArgument('$assetRoots'));
         $this->assertSame([], $definition->getArgument('$classesWithExplicitTemplate'));
+        $this->assertSame([], $definition->getArgument('$componentClasses'));
+        $this->assertSame([], $definition->getArgument('$anonymousComponents'));
+    }
+
+    /**
+     * #[Asset(component: …)] names a component by class or by name: both
+     * resolvers know the names of the component classes, as Twig Components
+     * registered them, and of the anonymous components. The build resolves
+     * the assets of the components named into the cache, and reports one
+     * that does not exist.
+     */
+    public function testResolvesTheComponentsAnAssetNames(): void
+    {
+        $container = $this->createContainer(metadataCache: true, autoDiscovery: true, component: Feed::class);
+        $container->register(ComponentMetadataResolver::class);
+        $container->register('feed_item', FeedItem::class)->addTag('twig.component', ['key' => 'Feed:FeedItem']);
+        $container->register('alert', Alert::class)->addTag('twig.component', ['key' => 'alert']);
+        $container->register('missing_child', MissingChild::class)->addTag('twig.component', ['key' => 'MissingChild']);
+        $this->addTwigPaths($container, [self::FIXTURES]);
+        $this->addAssetMapperPaths($container, [self::FIXTURES => '']);
+        $this->addComponentFactory($container, [
+            'Feed:Feed' => ['key' => 'Feed:Feed', 'class' => Feed::class],
+            'Feed:FeedItem' => ['key' => 'Feed:FeedItem', 'class' => FeedItem::class],
+            'alert' => ['key' => 'alert', 'class' => Alert::class],
+        ]);
+        $container->register('ux.twig_component.component_template_finder', \stdClass::class)->setArguments([new Reference('twig.loader'), 'components/']);
+
+        (new AssetComponentCompilerPass())->process($container);
+
+        $definition = $container->getDefinition(ComponentMetadataResolver::class);
+        $this->assertSame(['Feed:Feed' => Feed::class, 'Feed:FeedItem' => FeedItem::class, 'alert' => Alert::class], $definition->getArgument('$componentClasses'));
+        $this->assertSame(['Default' => 'components/Default.html.twig', 'Notice' => 'components/Notice.html.twig', 'Panel' => 'components/Panel/index.html.twig', 'Panel:index' => 'components/Panel/index.html.twig'], $definition->getArgument('$anonymousComponents'));
+
+        $map = require $this->cachePath;
+        $this->assertSame(
+            ['vendor/explicit.css', 'Feed/FeedItem.css', 'components/Notice.css', 'components/Notice.js', 'Alert/Alert.css', 'Alert/Alert.js'],
+            array_column($map['components'][Feed::class]['assets'], 'path'),
+        );
+        $this->assertSame([['message' => '#[Asset(component: "{component}")] names no component: there is no class and no component of that name, so no asset of it is loaded with this one. Use the class of the component or its name, as <twig:…> takes it.', 'context' => ['component' => 'Feed:Missing']]], $map['components'][MissingChild::class]['problems']);
     }
 
     /**
@@ -305,7 +347,8 @@ final class AssetComponentCompilerPassTest extends TestCase
      * ux_components_dir, a Twig path of the main namespace, holds anonymous
      * components under their path, where ComponentDirectoryTemplateFinder
      * finds them — except a template next to a PHP file of the same name,
-     * such as the page of a controller, which belongs to that class. Without
+     * such as the page of a controller, which belongs to that class, and a
+     * partial, whose file name starts with `_`. Without
      * `twig_component.anonymous_template_directory` (deprecated in Twig
      * Components 2.x), `components/` is looked in.
      */
@@ -325,7 +368,7 @@ final class AssetComponentCompilerPassTest extends TestCase
             'components/Notice.html.twig' => ['Notice'],
             'components/Panel/index.html.twig' => ['Panel', 'Panel:index'],
             'Acme/components/Button.html.twig' => ['Acme:components:Button'],
-        ], $container->getDefinition(ComponentInspector::class)->getArgument('$anonymousTemplates'), 'The template next to Alert belongs to the class, the one next to the HomepageAction controller to that class.');
+        ], $container->getDefinition(ComponentInspector::class)->getArgument('$anonymousTemplates'), 'The template next to Alert belongs to the class, the one next to the HomepageAction controller to that class, Alert/_row.html.twig is a partial.');
 
         $map = require $this->cachePath;
         $this->assertSame(['components/Notice.html.twig', 'Acme/components/Button.html.twig'], array_keys($map['anonymous']));

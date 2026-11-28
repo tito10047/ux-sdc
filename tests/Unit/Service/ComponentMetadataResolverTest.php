@@ -18,6 +18,9 @@ use Psr\Log\LogLevel;
 use Tito10047\UX\Sdc\Service\ComponentMetadataResolver;
 use Tito10047\UX\Sdc\Tests\TestLogger;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Alert\Alert;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\Feed;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\FeedItem;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\MissingChild;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Preload\Preload;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\SdcAlert\SdcAlert;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\UntypedAsset\UntypedAsset;
@@ -215,6 +218,66 @@ final class ComponentMetadataResolverTest extends TestCase
         $this->assertSame([], $logger->records);
     }
 
+    /**
+     * #[Asset(component: …)] loads every asset of the component it names —
+     * discovered, declared, and those of the components that one names — after
+     * the component's own, each once. Feed names FeedItem by class and the
+     * anonymous Notice by name; FeedItem names Feed back and Alert by its
+     * registered name.
+     */
+    public function testLoadsTheAssetsOfTheComponentsItNames(): void
+    {
+        $logger = new TestLogger();
+        $metadata = $this->createComponentResolver($logger)->resolve(Feed::class);
+
+        $this->assertSame([
+            // Alert declares it too, with a higher priority.
+            ['path' => 'vendor/explicit.css', 'type' => 'css', 'priority' => 3, 'attributes' => [], 'source' => '#[Asset]'],
+            ['path' => 'Feed/FeedItem.css', 'type' => 'css', 'priority' => 0, 'attributes' => [], 'source' => '#[Asset(component)]'],
+            ['path' => 'components/Notice.css', 'type' => 'css', 'priority' => 0, 'attributes' => [], 'source' => '#[Asset(component)]'],
+            ['path' => 'components/Notice.js', 'type' => 'js', 'priority' => 0, 'attributes' => [], 'source' => '#[Asset(component)]'],
+            ['path' => 'Alert/Alert.css', 'type' => 'css', 'priority' => 0, 'attributes' => [], 'source' => '#[Asset(component)]'],
+            ['path' => 'Alert/Alert.js', 'type' => 'js', 'priority' => 0, 'attributes' => [], 'source' => '#[Asset(component)]'],
+        ], $metadata->assets);
+        $this->assertNull($metadata->template, 'Only the assets of a component named are loaded, not its template.');
+        $this->assertSame([], $metadata->problems);
+        $this->assertSame([], $logger->records);
+    }
+
+    /**
+     * Components naming each other get the same assets, their own first.
+     */
+    public function testFollowsEachComponentOnce(): void
+    {
+        $metadata = $this->createComponentResolver()->resolve(FeedItem::class);
+
+        $this->assertSame([
+            'Feed/FeedItem.css',
+            'vendor/explicit.css',
+            'Alert/Alert.css',
+            'Alert/Alert.js',
+            'components/Notice.css',
+            'components/Notice.js',
+        ], array_column($metadata->assets, 'path'));
+        $this->assertSame('discovered', $metadata->assets[0]['source']);
+    }
+
+    /**
+     * A component the attribute names that does not exist is a problem of
+     * the class, for debug:sdc; one naming itself is nothing.
+     */
+    public function testReportsAComponentNamedThatDoesNotExist(): void
+    {
+        $logger = new TestLogger();
+        $metadata = $this->createComponentResolver($logger)->resolve(MissingChild::class);
+
+        $this->assertSame([], $metadata->assets);
+        $this->assertSame([
+            '#[Asset(component: "Feed:Missing")] names no component: there is no class and no component of that name, so no asset of it is loaded with this one. Use the class of the component or its name, as <twig:…> takes it.',
+        ], $metadata->getProblemMessages());
+        $this->assertSame([LogLevel::WARNING], array_column($logger->records, 'level'));
+    }
+
     public function testWarnsOncePerClass(): void
     {
         $logger = new TestLogger();
@@ -372,5 +435,22 @@ final class ComponentMetadataResolverTest extends TestCase
         yield 'named namespace is not the main one' => [[self::FIXTURES], '@ui/components/Notice.html.twig', null];
         yield 'namespace without a path' => [[self::FIXTURES => 'ui'], '@ui', null];
         yield 'missing' => [[self::FIXTURES], 'components/Missing.html.twig', null];
+    }
+
+    /**
+     * Alert is registered as `alert`, components/Notice.html.twig is the
+     * anonymous `Notice`, as AssetComponentCompilerPass hands them over.
+     */
+    private function createComponentResolver(?TestLogger $logger = null): ComponentMetadataResolver
+    {
+        return new ComponentMetadataResolver(
+            [self::FIXTURES],
+            [self::FIXTURES],
+            true,
+            $logger,
+            true,
+            componentClasses: ['alert' => Alert::class],
+            anonymousComponents: ['Notice' => 'components/Notice.html.twig'],
+        );
     }
 }

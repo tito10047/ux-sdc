@@ -110,5 +110,46 @@ final class AssetTest extends TestCase
 
         $this->assertNull($asset->path);
         $this->assertNull($asset->type);
+        $this->assertNull($asset->component);
+    }
+
+    public function testNamesAComponentInsteadOfAPath(): void
+    {
+        $asset = new Asset(component: 'App\\Component\\FeedItem');
+
+        $this->assertSame('App\\Component\\FeedItem', $asset->component);
+        $this->assertNull($asset->path);
+        $this->assertNull($asset->type);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideArgumentsBesidesAComponent(): iterable
+    {
+        yield 'path' => [['path' => 'Feed/FeedItem.css']];
+        yield 'type' => [['type' => Asset::CSS]];
+        yield 'priority' => [['priority' => 10]];
+        yield 'attributes' => [['attributes' => ['defer' => true]]];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('provideArgumentsBesidesAComponent')]
+    public function testAComponentTakesNoOtherArgument(array $arguments): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('An #[Asset] naming the component "FeedItem" takes no path, type, priority or attributes: the assets of that component are loaded as it declares them.');
+
+        new Asset(...$arguments, component: 'FeedItem');
+    }
+
+    public function testRejectsAnEmptyComponent(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The component of an #[Asset] is empty.');
+
+        new Asset(component: ' ');
     }
 }

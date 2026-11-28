@@ -18,7 +18,8 @@ namespace Tito10047\UX\Sdc\Service;
  * could not be used.
  *
  * `SdcComponentAsset` is an asset as AssetRegistry takes it, plus where it was
- * found: next to the class or template, in #[Asset] or in #[AsSdcComponent].
+ * found: next to the class or template, in #[Asset] or in #[AsSdcComponent],
+ * or with another component #[Asset(component: …)] names.
  *
  * `SdcProblem` is a file left out, as a PSR-3 message and its context: the
  * resolver logs it as is, and `debug:sdc` shows it.
@@ -33,6 +34,11 @@ final class ComponentMetadata
     public const SOURCE_DISCOVERED = 'discovered';
     public const SOURCE_ASSET_ATTRIBUTE = '#[Asset]';
     public const SOURCE_SDC_COMPONENT_ATTRIBUTE = '#[AsSdcComponent]';
+
+    /**
+     * An asset of another component, named with #[Asset(component: …)].
+     */
+    public const SOURCE_COMPONENT_ASSET_ATTRIBUTE = '#[Asset(component)]';
 
     /**
      * @param list<SdcComponentAsset> $assets
