@@ -44,15 +44,25 @@ final class ComponentIconName
      */
     public static function forDirectory(string $componentsRoot, string $directory, string $icon): ?string
     {
-        if (!preg_match(self::SEGMENT, $icon)) {
+        if (!self::isValidIcon($icon) || null === $prefix = self::prefixForDirectory($componentsRoot, $directory)) {
             return null;
         }
 
+        return $prefix . ':' . $icon;
+    }
+
+    /**
+     * The part every icon name of $directory starts with: `sdc:form:input` for
+     * `<root>/Form/Input`, `sdc` for the root itself. Null when $directory is
+     * not inside $componentsRoot or its path cannot be part of an icon name.
+     */
+    public static function prefixForDirectory(string $componentsRoot, string $directory): ?string
+    {
         $root = rtrim($componentsRoot, '/\\');
         $directory = rtrim($directory, '/\\');
 
         if ($directory === $root) {
-            return self::PREFIX . ':' . $icon;
+            return self::PREFIX;
         }
 
         if (!str_starts_with($directory, $root . DIRECTORY_SEPARATOR)) {
@@ -62,13 +72,22 @@ final class ComponentIconName
         $segments = [];
         foreach (preg_split('#[/\\\\]#', substr($directory, \strlen($root) + 1)) ?: [] as $part) {
             $segment = self::segment($part);
-            if (!preg_match(self::SEGMENT, $segment)) {
+            if (!self::isValidIcon($segment)) {
                 return null;
             }
             $segments[] = $segment;
         }
 
-        return self::PREFIX . ':' . implode(':', $segments) . ':' . $icon;
+        return self::PREFIX . ':' . implode(':', $segments);
+    }
+
+    /**
+     * Whether $icon can be the last part of a component icon name: lowercase
+     * letters, digits and single dashes, the name of an SVG file.
+     */
+    public static function isValidIcon(string $icon): bool
+    {
+        return 1 === preg_match(self::SEGMENT, $icon);
     }
 
     /**

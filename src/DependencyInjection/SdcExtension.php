@@ -39,8 +39,10 @@ use Symfony\UX\Icons\IconRegistryInterface;
 use Tito10047\UX\Sdc\Icons\Command\ImportComponentIconCommand;
 use Tito10047\UX\Sdc\Icons\ComponentIconFinder;
 use Tito10047\UX\Sdc\Icons\ComponentIconRegistry;
+use Tito10047\UX\Sdc\Icons\ComponentIcons;
 use Tito10047\UX\Sdc\Icons\Twig\ComponentIconExtension;
 use Tito10047\UX\Sdc\Icons\Twig\ComponentIconNodeVisitor;
+use Tito10047\UX\Sdc\Icons\Twig\DisabledComponentIconExtension;
 use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
 use Tito10047\UX\Sdc\Service\ComponentMetadataResolver;
 use Tito10047\UX\Sdc\Twig\AssetExtension;
@@ -214,14 +216,20 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
     }
 
     /**
-     * Component-local icons. Everything is registered only when ux-icons is
-     * installed; ComponentIconsCompilerPass removes it again when its bundle
-     * is not enabled.
+     * Component-local icons. Everything but the Twig extension is registered
+     * only when ux-icons is installed; ComponentIconsCompilerPass removes it
+     * again when its bundle is not enabled. Without the feature, the extension
+     * is the one whose sdc_icon() returns the name unchanged.
      *
      * @param array<string, mixed> $config
      */
     private function registerIcons(ContainerBuilder $container, array $config): void
     {
+        // With the feature off, sdc_icon() still exists and returns the name as
+        // it is, so templates written for it keep compiling.
+        $container->register('ux_sdc.icons.twig_extension', DisabledComponentIconExtension::class)
+            ->addTag('twig.extension');
+
         // IconFactory arrived in ux-icons 2.36.1; older versions leave the feature off.
         if (!($config['icons']['enabled'] ?? true) || !interface_exists(IconRegistryInterface::class) || !class_exists(IconFactory::class)) {
             return;
@@ -241,11 +249,15 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             ->addTag('ux_icons.registry', ['priority' => 20]);
 
         $container->register('ux_sdc.icons.node_visitor', ComponentIconNodeVisitor::class)
-            ->setArguments([$componentsDir, []]);
+            ->setArguments([$componentsDir, [], $subdir, array_values($config['icons']['prop_names'] ?? [])]);
 
-        $container->register('ux_sdc.icons.twig_extension', ComponentIconExtension::class)
-            ->setArguments([new Reference('ux_sdc.icons.node_visitor')])
-            ->addTag('twig.extension');
+        $container->register('ux_sdc.icons.names', ComponentIcons::class)
+            ->setArguments([$componentsDir, []]);
+        $container->setAlias(ComponentIcons::class, 'ux_sdc.icons.names');
+
+        $container->getDefinition('ux_sdc.icons.twig_extension')
+            ->setClass(ComponentIconExtension::class)
+            ->setArguments([new Reference('ux_sdc.icons.node_visitor'), new Reference('ux_sdc.icons.names')]);
 
         $container->register('ux_sdc.icons.finder', ComponentIconFinder::class)
             ->setArguments([$componentsDir, $subdir]);

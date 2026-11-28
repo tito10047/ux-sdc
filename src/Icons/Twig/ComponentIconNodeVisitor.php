@@ -11,6 +11,7 @@
 
 namespace Tito10047\UX\Sdc\Icons\Twig;
 
+use Symfony\UX\TwigComponent\Twig\ComponentNode;
 use Tito10047\UX\Sdc\Icons\ComponentIconName;
 use Twig\Environment;
 use Twig\Node\Expression\ArrayExpression;
@@ -29,6 +30,16 @@ use Twig\NodeVisitor\NodeVisitorInterface;
  * at compile time: the compiled template holds the final name, and rendering
  * pays nothing for it.
  *
+ * `sdc_icon('arrow')` is replaced with the constant `'sdc:<component>:arrow'`,
+ * so that the name can be handed to another component as a prop. When its
+ * argument is not a constant, the call gets the component's name prefix as an
+ * extra argument and builds the name when it runs.
+ *
+ * With $propNames configured, a constant prop of that name passed to another
+ * component (`<twig:Button icon="undo">`) is rewritten too, but only when the
+ * component has the file, `undo.svg`: a prop naming a global icon, or no icon
+ * at all, keeps its value.
+ *
  * Left alone: names with a prefix (`mdi:home`), configured aliases, names that
  * are not constants (`ux_icon(iconName)`), and every template outside the
  * components directory.
@@ -44,41 +55,51 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
     private ?string $root = null;
 
     /**
-     * @param list<string> $aliases icon aliases configured in ux_icons.aliases
+     * @param list<string> $aliases   icon aliases configured in ux_icons.aliases
+     * @param list<string> $propNames props of other components rewritten when they name an icon file of the component
      */
     public function __construct(
         private readonly string $componentsDir,
         private readonly array $aliases = [],
+        private readonly string $subdir = '',
+        private readonly array $propNames = [],
     ) {
     }
 
     public function enterNode(Node $node, Environment $env): Node
     {
+        // {% component 'Button' with {icon: 'undo'} %}, or <twig:Button icon="undo">…</twig:Button>
+        if ($node instanceof ComponentNode) {
+            $props = $node->hasNode('props') ? $node->getNode('props') : null;
+            if ($props instanceof ArrayExpression && 'ux:icon' !== strtolower((string) $node->getAttribute('component'))) {
+                $this->rewriteProps($node, $props);
+            }
+
+            return $node;
+        }
+
         if (!$node instanceof FunctionExpression || !$node->hasNode('arguments')) {
             return $node;
         }
 
+        $arguments = $node->getNode('arguments');
+
+        if ('sdc_icon' === strtolower($node->getAttribute('name'))) {
+            return $this->sdcIcon($node, $arguments);
+        }
+
         $nameNode = match (strtolower($node->getAttribute('name'))) {
-            'ux_icon' => $this->argument($node->getNode('arguments'), 0, 'name'),
-            'component' => $this->iconComponentName($node->getNode('arguments')),
+            'ux_icon' => $this->argument($arguments, 0, 'name'),
+            'component' => $this->componentProps($node, $arguments),
             default => null,
         };
 
-        if (null === $nameNode) {
+        if (null === $nameNode || !$this->isBare($icon = $nameNode->getAttribute('value'))) {
             return $node;
         }
 
-        $icon = $nameNode->getAttribute('value');
-        if (!\is_string($icon) || str_contains($icon, ':') || \in_array($icon, $this->aliases, true)) {
-            return $node;
-        }
-
-        if (null === $directory = $this->directoryOf($node)) {
-            return $node;
-        }
-
-        if (null !== $name = ComponentIconName::forDirectory($this->root(), $directory, $icon)) {
-            $nameNode->setAttribute('value', $name);
+        if (null !== $prefix = $this->prefixOf($node)) {
+            $nameNode->setAttribute('value', $prefix . ':' . $icon);
         }
 
         return $node;
@@ -95,17 +116,49 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
     }
 
     /**
-     * The constant `name` of `component('ux:icon', {name: '…'})`.
+     * `sdc_icon('arrow')` becomes the constant full name; `sdc_icon(name)`
+     * gets the component's prefix as its "component" argument. Outside the
+     * components directory the call is left alone and returns the name as is.
      */
-    private function iconComponentName(Node $arguments): ?ConstantExpression
+    private function sdcIcon(FunctionExpression $node, Node $arguments): Node
+    {
+        $nameNode = $this->argumentNode($arguments, 0, 'name');
+        if (null === $nameNode || $arguments->hasNode('1') || $arguments->hasNode('component')) {
+            return $node;
+        }
+
+        if (null === $prefix = $this->prefixOf($node)) {
+            return $node;
+        }
+
+        if ($nameNode instanceof ConstantExpression && \is_string($icon = $nameNode->getAttribute('value'))) {
+            return new ConstantExpression($this->isBare($icon) ? $prefix . ':' . $icon : $icon, $node->getTemplateLine());
+        }
+
+        $arguments->setNode('component', new ConstantExpression($prefix, $node->getTemplateLine()));
+
+        return $node;
+    }
+
+    /**
+     * The constant `name` of `component('ux:icon', {name: '…'})`. The icon
+     * props of any other component are rewritten in place.
+     */
+    private function componentProps(FunctionExpression $node, Node $arguments): ?ConstantExpression
     {
         $component = $this->argument($arguments, 0, 'name');
-        if (null === $component || !\is_string($component->getAttribute('value')) || 'ux:icon' !== strtolower($component->getAttribute('value'))) {
+        if (null === $component || !\is_string($component->getAttribute('value'))) {
             return null;
         }
 
         $props = $this->argumentNode($arguments, 1, 'props');
         if (!$props instanceof ArrayExpression) {
+            return null;
+        }
+
+        if ('ux:icon' !== strtolower($component->getAttribute('value'))) {
+            $this->rewriteProps($node, $props);
+
             return null;
         }
 
@@ -116,6 +169,54 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
         }
 
         return null;
+    }
+
+    /**
+     * Rewrites the constant props listed in $propNames whose value is a bare
+     * name the component has an SVG file for.
+     */
+    private function rewriteProps(Node $node, ArrayExpression $props): void
+    {
+        if ([] === $this->propNames || null === $directory = $this->directoryOf($node)) {
+            return;
+        }
+
+        $iconDirectory = $directory . ('' !== trim($this->subdir, '/') ? '/' . trim($this->subdir, '/') : '');
+
+        foreach ($props->getKeyValuePairs() as $pair) {
+            if (!$pair['key'] instanceof ConstantExpression || !\in_array($pair['key']->getAttribute('value'), $this->propNames, true)) {
+                continue;
+            }
+
+            $value = $pair['value'];
+            if (!$value instanceof ConstantExpression || !$this->isBare($icon = $value->getAttribute('value'))) {
+                continue;
+            }
+
+            if (is_file($iconDirectory . '/' . $icon . '.svg') && null !== $name = ComponentIconName::forDirectory($this->root(), $directory, $icon)) {
+                $value->setAttribute('value', $name);
+            }
+        }
+    }
+
+    /**
+     * @phpstan-assert-if-true string $icon
+     */
+    private function isBare(mixed $icon): bool
+    {
+        return \is_string($icon) && !str_contains($icon, ':') && !\in_array($icon, $this->aliases, true) && ComponentIconName::isValidIcon($icon);
+    }
+
+    /**
+     * The name prefix of the component whose template $node is written in.
+     */
+    private function prefixOf(Node $node): ?string
+    {
+        if (null === $directory = $this->directoryOf($node)) {
+            return null;
+        }
+
+        return ComponentIconName::prefixForDirectory($this->root(), $directory);
     }
 
     private function argument(Node $arguments, int $position, string $name): ?ConstantExpression

@@ -29,8 +29,13 @@
 - **Component icons with a dynamic name.** A component's own icon is found when
   its name is a constant in the template (`ux_icon('arrow')`); the name is
   rewritten when Twig compiles the template. `ux_icon(iconName)` resolves
-  globally — pass the full name (`sdc:alert:arrow`) instead. See
-  [Component icons](icons.md).
+  globally — build the name with `sdc_icon(iconName)` in the component's
+  template, or pass the full name (`sdc:alert:arrow`). See
+  [Component icons](icons.md#passing-an-icon-to-another-component).
+- **Edited global icons in development.** ux-icons caches every icon without
+  checking its file again. Component icons are read from their file on every
+  rendering in debug mode, but an edited SVG in `assets/icons/` shows only after
+  `bin/console cache:pool:clear .ux_icons.cache`.
 - **Component icons and the icon cache warmer on ux-icons 2.** Only ux-icons 3
   lets bundles add icons to `cache:warmup` and `ux:icons:warm-cache`; on 2.x a
   component icon is cached the first time it is rendered.

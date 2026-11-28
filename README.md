@@ -153,8 +153,8 @@ or patch release does not break:
   `make:sdc-component`, the exit codes and the JSON structure of `debug:sdc`.
 
 Not covered, and free to change in any release: the experimental
-[component icons](docs/icons.md) (the `icons` options, the `sdc:` icon names and
-`ux:sdc:icons:import`), every class, method and constant
+[component icons](docs/icons.md) (the `icons` options, the `sdc:` icon names,
+`sdc_icon()`, `ComponentIcons` and `ux:sdc:icons:import`), every class, method and constant
 marked `@internal` (all of `src/` not listed above), service IDs, other container
 parameters, the format of the metadata cache, the text output of `debug:sdc`, the
 wording of log messages and the code `make:sdc-component` generates. A minor

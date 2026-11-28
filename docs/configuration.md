@@ -44,6 +44,9 @@ ux_sdc:
         # When the component has no icon of that name, use the global icon (ux_icons.icon_dir).
         fallback_to_global:   true
 
+        # Props of other components that a component's template passes icon names in, e.g. ["icon"]: a constant value such as <twig:Button icon="undo"> is rewritten to the full name of the component's icon, but only when the component has undo.svg. Empty: only ux_icon(), <twig:ux:icon> and sdc_icon() are rewritten.
+        prop_names:           []
+
     # Load the CSS, JS and Twig template named after a component class and sitting next to it (Alert.php: Alert.css, Alert.js, Alert.html.twig) without declaring them. Assets declared with #[AsSdcComponent] or #[Asset] are loaded either way.
     auto_discovery:       true
 
