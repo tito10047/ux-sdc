@@ -244,6 +244,7 @@ return static function (ContainerConfigurator $container): void {
                 class_exists(StimulusBundle::class),
                 // Where the Flex recipe puts config/routes/ux_sdc.yaml.
                 '%kernel.project_dir%/config',
+                '%ux_sdc.maker.css_layer%',
             ])
             ->tag('maker.command');
     }

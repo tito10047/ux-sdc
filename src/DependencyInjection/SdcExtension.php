@@ -123,6 +123,7 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
 
         $namespace = isset($config['component_namespace']) ? self::normalizeNamespace((string) $config['component_namespace']) : null;
         $container->setParameter('ux_sdc.component_namespace', $namespace);
+        $container->setParameter('ux_sdc.maker.css_layer', $config['maker']['css_layer']);
 
         $uxComponentsDir = $container->resolveEnvPlaceholders($config['ux_components_dir'], true);
 

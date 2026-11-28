@@ -18,6 +18,7 @@ use Symfony\Bundle\MakerBundle\Generator;
 use Symfony\Bundle\MakerBundle\InputConfiguration;
 use Symfony\Bundle\MakerBundle\Maker\AbstractMaker;
 use Symfony\Bundle\MakerBundle\Str;
+use Symfony\Bundle\MakerBundle\Validator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -72,10 +73,20 @@ final class MakeSdcComponent extends AbstractMaker
     private const ROUTE_IMPORT_DISPLAY = 'config/' . self::ROUTE_IMPORT;
 
     /**
+     * A cascade layer name: CSS identifiers, separated by dots for a sublayer
+     * (components.ui).
+     */
+    private const CSS_LAYER_PATTERN = '/^(?:--|-?[_a-zA-Z\x80-\xff])[-_a-zA-Z0-9\x80-\xff]*(?:\.(?:--|-?[_a-zA-Z\x80-\xff])[-_a-zA-Z0-9\x80-\xff]*)*$/';
+
+    /** The locale of a localized --route-path, as in enabled_locales: en, pt_BR, sr_Latn. */
+    private const LOCALE_PATTERN = '/^[a-zA-Z]{2,3}(?:[_-][a-zA-Z0-9]+)*$/';
+
+    /**
      * @param \Closure(): Environment $twig
      * @param bool                    $routing        "ux_sdc.routing.enabled": whether the bundle loads the routes of the component directory
      * @param bool                    $stimulusBundle whether StimulusBundle is installed: the template of a component with a Stimulus controller calls its stimulus_controller()
      * @param string|null             $configDir      the configuration directory of the application, where the Flex recipe of the bundle adds the route import; null to not look for it
+     * @param string|null             $cssLayer       "ux_sdc.maker.css_layer": the cascade layer of the generated stylesheet, unless --css-layer is given; null for none
      */
     public function __construct(
         private string $uxComponentsDir,
@@ -84,6 +95,7 @@ final class MakeSdcComponent extends AbstractMaker
         private bool $routing = true,
         private bool $stimulusBundle = true,
         private ?string $configDir = null,
+        private ?string $cssLayer = null,
     ) {
     }
 
@@ -103,8 +115,9 @@ final class MakeSdcComponent extends AbstractMaker
             ->addArgument('name', InputArgument::OPTIONAL, 'The name of the component (e.g. <alternate>Alert</alternate>)')
             ->addOption('stimulus', null, InputOption::VALUE_NONE, 'Whether to generate a Stimulus controller (needs symfony/stimulus-bundle)')
             ->addOption('action', null, InputOption::VALUE_NONE, 'Whether to generate an action class and template')
-            ->addOption('route-path', null, InputOption::VALUE_REQUIRED, 'Path of the action route (implies --action; default: derived from the name)')
+            ->addOption('route-path', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Path of the action route, or <comment>locale=path</comment> once per locale for a localized route (implies --action; default: derived from the name)')
             ->addOption('layout', null, InputOption::VALUE_REQUIRED, 'Template the action template extends (implies --action; default: layout.html.twig, else base.html.twig)')
+            ->addOption('css-layer', null, InputOption::VALUE_REQUIRED, 'Cascade layer to wrap the stylesheet\'s rule in, e.g. <comment>components</comment>; empty for none (default: "ux_sdc.maker.css_layer")')
             ->setHelp(
                 <<<EOF
 The <info>make:sdc-component</info> command generates a new Single Directory Component (SDC).
@@ -129,9 +142,32 @@ Its template extends <comment>layout.html.twig</comment> if Twig finds one, else
 <comment>base.html.twig</comment>, and fills the <comment>content</comment> block if that template has one, else <comment>body</comment>.
 Choose another with <info>--layout</info>, and another path with <info>--route-path</info>:
 <info>php bin/console make:sdc-component Page:Homepage --route-path=/ --layout=admin.html.twig</info>
+
+A localized route takes one <info>--route-path</info> per locale:
+<info>php bin/console make:sdc-component Page:Game --route-path=sk=/sk/hra --route-path=en=/en/play</info>
+
+The stylesheet's rule is not in a cascade layer, unless <info>--css-layer</info> or
+<comment>ux_sdc.maker.css_layer</comment> names one:
+<info>php bin/console make:sdc-component UI:Alert --css-layer=components</info>
 EOF
             )
         ;
+
+        // Asked for by interact(), which checks it.
+        $inputConfig->setArgumentAsNonInteractive('name');
+    }
+
+    public function interact(InputInterface $input, ConsoleStyle $io, Command $command): void
+    {
+        if ($input->getArgument('name')) {
+            return;
+        }
+
+        $input->setArgument('name', $io->ask('The name of the component (e.g. Alert or UI:Alert)', null, function (?string $name): string {
+            $this->parseName(Validator::notBlank($name));
+
+            return (string) $name;
+        }));
     }
 
     public function generate(InputInterface $input, ConsoleStyle $io, Generator $generator): void
@@ -141,9 +177,16 @@ EOF
         }
 
         $name = $input->getArgument('name');
-        if (!$name) {
-            $name = $io->ask('The name of the component (e.g. Alert or UI:Alert)', null);
+        if (!\is_string($name) || '' === $name) {
+            throw new RuntimeCommandException('The "name" argument is required in non-interactive mode.');
         }
+
+        // Before anything is generated: a class name PHP cannot parse would
+        // break every command of the application, as every class in the
+        // component directory is a service. Asked for, the name is checked by interact().
+        [$parts, $componentName] = $this->parseName($name);
+
+        $cssLayer = $this->resolveCssLayer($input->getOption('css-layer'));
 
         if ($input->getOption('stimulus')) {
             if (!$this->stimulusBundle) {
@@ -163,10 +206,11 @@ EOF
             $withStimulus = $io->confirm('Do you want to generate a Stimulus controller?', true);
         }
 
-        $routePath = $input->getOption('route-path');
+        /** @var list<string> $routePaths */
+        $routePaths = $input->getOption('route-path');
         $layout = $input->getOption('layout');
 
-        if ($input->getOption('action') || null !== $routePath || null !== $layout) {
+        if ($input->getOption('action') || [] !== $routePaths || null !== $layout) {
             $withAction = true;
         } elseif (!$input->isInteractive()) {
             // In non-interactive mode, do NOT generate Action unless explicitly requested
@@ -175,9 +219,6 @@ EOF
             $withAction = $io->confirm('Do you want to generate an Action class and template?', false);
         }
 
-        $name = str_replace(['/', ':'], '\\', $name);
-        $parts = array_map([Str::class, 'asClassName'], explode('\\', $name));
-        $componentName = array_pop($parts);
         $subNamespace = implode('\\', $parts);
         $subPath = implode('/', $parts);
 
@@ -198,7 +239,7 @@ EOF
             // Resolved before anything is generated, so that nothing is when one fails.
             $layout = $this->resolveLayout($layout);
             $action = [
-                'route_path' => $this->resolveRoutePath($routePath, $parts, $componentName),
+                'route_path' => $this->resolveRoutePath($routePaths, $parts, $componentName),
                 'route_name' => Str::asRouteName(implode('\\', $this->routeSegments($parts, $componentName))),
                 'layout' => $layout,
                 'block' => $this->resolveContentBlock($layout),
@@ -226,6 +267,7 @@ EOF
             [
                 'component_name' => $componentName,
                 'css_class' => $cssClass,
+                'css_layer' => $cssLayer,
             ]
         );
 
@@ -244,7 +286,7 @@ EOF
                 $fullNamespace . '\\' . $componentName . 'Action',
                 self::SKELETON_DIR.'/Action.tpl.php',
                 [
-                    'route_path' => $action['route_path'],
+                    'route_path' => $this->exportRoutePath($action['route_path']),
                     'route_name' => $action['route_name'],
                     'template_name' => ($subPath ? $subPath . '/' : '') . $componentName . '/' . $componentName . 'Action.html.twig',
                 ]
@@ -280,6 +322,44 @@ EOF
     }
 
     /**
+     * The namespaces and the class name of a component name, PascalCased:
+     * UI:date_picker is UI and DatePicker.
+     *
+     * @return array{list<string>, string}
+     */
+    private function parseName(string $name): array
+    {
+        $parts = array_map([Str::class, 'asClassName'], explode('\\', str_replace(['/', ':'], '\\', $name)));
+        $componentName = array_pop($parts);
+
+        try {
+            Validator::validateClassName(implode('\\', [...$parts, $componentName]));
+        } catch (RuntimeCommandException $e) {
+            throw new RuntimeCommandException(\sprintf('%1$s The class of a component is named like its directory and its files (%2$s/%2$s.php, %2$s.html.twig, %2$s.css), so the component needs another name.', $e->getMessage(), $componentName), 0, $e);
+        }
+
+        return [$parts, $componentName];
+    }
+
+    /**
+     * --css-layer, else "ux_sdc.maker.css_layer"; an empty --css-layer turns
+     * off the configured one.
+     */
+    private function resolveCssLayer(?string $option): ?string
+    {
+        $layer = $option ?? $this->cssLayer;
+        if (null === $layer || '' === $layer) {
+            return null;
+        }
+
+        if (!preg_match(self::CSS_LAYER_PATTERN, $layer)) {
+            throw new RuntimeCommandException(\sprintf('The cascade layer "%s" %s is not a layer name: CSS identifiers, separated by dots for a sublayer, e.g. "components" or "components.ui".', $layer, null !== $option ? 'given with --css-layer' : 'of "ux_sdc.maker.css_layer"'));
+        }
+
+        return $layer;
+    }
+
+    /**
      * Adds the component class, where Composer's PSR-4 autoloading puts it, and
      * makes sure that is the directory the other files of the component go to.
      * Otherwise the class would end up apart from its template and assets, where
@@ -303,22 +383,72 @@ EOF
     }
 
     /**
+     * The path of the route, or its path per locale: --route-path given once
+     * with a path, or once per locale with locale=path.
+     *
+     * @param list<string> $routePaths
      * @param list<string> $namespaces
+     *
+     * @return string|non-empty-array<string, string>
      */
-    private function resolveRoutePath(?string $routePath, array $namespaces, string $componentName): string
+    private function resolveRoutePath(array $routePaths, array $namespaces, string $componentName): string|array
     {
-        if (null === $routePath) {
+        if ([] === $routePaths) {
             return '/' . implode('/', array_map(
                 $this->kebabCase(...),
                 $this->routeSegments($namespaces, $componentName),
             ));
         }
 
-        if (!str_starts_with($routePath, '/')) {
-            throw new RuntimeCommandException(\sprintf('The route path "%s" has to start with "/".', $routePath));
+        $path = null;
+        $localized = [];
+        foreach ($routePaths as $routePath) {
+            if (str_starts_with($routePath, '/')) {
+                if (null !== $path) {
+                    throw new RuntimeCommandException(\sprintf('--route-path is given the paths "%s" and "%s": a route has one path, or one per locale, given as locale=path (--route-path=en=/play --route-path=fr=/jouer).', $path, $routePath));
+                }
+                $path = $routePath;
+
+                continue;
+            }
+
+            [$locale, $localePath] = explode('=', $routePath, 2) + [1 => null];
+            if (null === $localePath || !preg_match(self::LOCALE_PATTERN, $locale)) {
+                throw new RuntimeCommandException(\sprintf('The route path "%s" has to start with "/", or be a locale and a path, e.g. "en=/play".', $routePath));
+            }
+            if (!str_starts_with($localePath, '/')) {
+                throw new RuntimeCommandException(\sprintf('The route path "%s" of the locale "%s" has to start with "/".', $localePath, $locale));
+            }
+            if (isset($localized[$locale])) {
+                throw new RuntimeCommandException(\sprintf('--route-path is given two paths for the locale "%s".', $locale));
+            }
+            $localized[$locale] = $localePath;
         }
 
-        return $routePath;
+        if (null !== $path && [] !== $localized) {
+            throw new RuntimeCommandException(\sprintf('--route-path is given the path "%s" and paths per locale: give either one path, or locale=path for every locale.', $path));
+        }
+
+        return $path ?? $localized;
+    }
+
+    /**
+     * The path argument of #[Route], as PHP code.
+     *
+     * @param string|array<string, string> $routePath
+     */
+    private function exportRoutePath(string|array $routePath): string
+    {
+        if (\is_string($routePath)) {
+            return var_export($routePath, true);
+        }
+
+        $entries = [];
+        foreach ($routePath as $locale => $path) {
+            $entries[] = var_export($locale, true) . ' => ' . var_export($path, true);
+        }
+
+        return '[' . implode(', ', $entries) . ']';
     }
 
     private function kebabCase(string $name): string
@@ -401,11 +531,22 @@ EOF
      * What it takes for the route of the action to be loaded: an import in the
      * application's routes, which the bundle cannot add by itself.
      *
+     * @param string|array<string, string> $routePath
+     *
      * @return list<string>
      */
-    private function describeRouting(string $routePath, string $routeName, string $projectDir): array
+    private function describeRouting(string|array $routePath, string $routeName, string $projectDir): array
     {
-        $lines = [\sprintf('The page is served at <info>%s</info> (route <info>%s</info>) once its route is loaded.', $routePath, $routeName)];
+        if (\is_string($routePath)) {
+            $paths = \sprintf('<info>%s</info>', $routePath);
+        } else {
+            $paths = implode(', ', array_map(
+                static fn (string $locale, string $path): string => \sprintf('<info>%s</info> for %s', $path, $locale),
+                array_keys($routePath),
+                $routePath,
+            ));
+        }
+        $lines = [\sprintf('The page is served at %s (route <info>%s</info>) once its route is loaded.', $paths, $routeName)];
 
         if (!$this->routing) {
             // The application loads the directory itself, or nothing does.
