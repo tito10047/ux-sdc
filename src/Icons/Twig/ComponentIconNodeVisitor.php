@@ -233,7 +233,7 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
     }
 
     /**
-     * @phpstan-assert-if-true string $icon
+     * @phpstan-assert-if-true =string $icon
      */
     private function isBare(mixed $icon): bool
     {

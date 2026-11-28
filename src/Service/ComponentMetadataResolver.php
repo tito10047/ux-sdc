@@ -296,7 +296,7 @@ final class ComponentMetadataResolver
             }
         }
 
-        return array_values($assets);
+        return $assets;
     }
 
     /**
