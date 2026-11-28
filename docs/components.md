@@ -241,6 +241,37 @@ the page of a controller — `Page/Homepage/HomepageAction.html.twig` next to
 `HomepageAction.php`, as [`--action`](maker.md#page-components-with---action)
 generates it — out of the components, of `debug:sdc` and of the metadata cache.
 
+### Partials
+
+A template whose file name starts with `_` is a partial, not an anonymous
+component — the convention of Twig and Sass. It can sit next to the component it
+belongs to and stays an ordinary template:
+
+```
+src_component/
+└── Feed/
+    ├── Feed.php
+    ├── Feed.html.twig
+    ├── Feed.css
+    ├── _stream.html.twig   ← the Turbo Stream a service sends over SSE
+    └── _row.html.twig      ← included by Feed.html.twig
+```
+
+```twig
+{{ include('Feed/_row.html.twig', {item: item}) }}
+```
+
+```php
+$twig->render('Feed/_stream.html.twig', ['item' => $item]);
+```
+
+`<twig:Feed:_stream>` is no component, and neither `debug:sdc` nor the metadata
+cache lists it; a `_stream.css` next to it is not loaded with anything. The
+components a partial renders get their assets as anywhere else. Only the file
+name counts: a template in a directory named `_partials/` is still a component.
+This applies to `ux_components_dir`; Twig Components' own
+`anonymous_template_directory` keeps its rules.
+
 An anonymous component gets no `controller` variable: its template name does not
 tell where the file is without looking it up on every render. Name its Stimulus
 controller instead — `{{ stimulus_controller('Notice--Notice') }}` for a

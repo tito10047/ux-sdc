@@ -38,6 +38,13 @@ use Twig\Loader\LoaderInterface;
  * `<twig:Page:Homepage:HomepageAction>`. AssetComponentCompilerPass applies
  * the same rule, so neither `debug:sdc` nor the metadata cache lists it.
  *
+ * Nor is a template whose file name starts with `_`, the convention of Twig and
+ * Sass for a partial: `Feed/_stream.html.twig` sits next to the component it
+ * belongs to — a Turbo Stream, an e-mail, a part the component's template
+ * includes — and stays an ordinary template, rendered with `include()` or
+ * `render()`, not with `<twig:Feed:_stream>`. AssetComponentCompilerPass skips
+ * those too.
+ *
  * The template is looked up in the component directory alone, through the
  * namespace SdcExtension registers it under, and named without that namespace,
  * as a template next to a component class is: the component directory is the
@@ -75,6 +82,19 @@ final class ComponentDirectoryTemplateFinder implements ComponentTemplateFinderI
         return is_file(substr($templateFile, 0, -\strlen(self::TEMPLATE_SUFFIX)) . '.php');
     }
 
+    /**
+     * Whether a template file is a partial rather than an anonymous component:
+     * its file name starts with `_` (`Feed/_stream.html.twig`). The names of
+     * the directories it is in do not count.
+     */
+    public static function isPartial(string $templateFile): bool
+    {
+        $position = strrpos(str_replace('\\', '/', $templateFile), '/');
+        $fileName = false === $position ? $templateFile : substr($templateFile, $position + 1);
+
+        return str_starts_with($fileName, '_');
+    }
+
     public function findAnonymousComponentTemplate(string $name): ?string
     {
         $template = $this->inner->findAnonymousComponentTemplate($name);
@@ -85,7 +105,8 @@ final class ComponentDirectoryTemplateFinder implements ComponentTemplateFinderI
         $path = rtrim(str_replace(':', '/', $name));
 
         foreach ([$path . '.html.twig', $path . '/index.html.twig'] as $candidate) {
-            if ($this->loader->exists('@' . SdcExtension::TWIG_NAMESPACE . '/' . $candidate)
+            if (!self::isPartial($candidate)
+                && $this->loader->exists('@' . SdcExtension::TWIG_NAMESPACE . '/' . $candidate)
                 && !self::belongsToClass(rtrim($this->componentsDir, '/\\') . '/' . $candidate)) {
                 return $candidate;
             }

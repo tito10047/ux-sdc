@@ -79,7 +79,8 @@ of a component.
   class); `found` is `null` when the template is only known on render, and for
   `renderer`.
 - `assets[].type` — `css`, `js`, `font` or `image`; `source` — `discovered`,
-  `#[Asset]` or `#[AsSdcComponent]`; `public_path` — `null` when the asset map does
+  `#[Asset]`, `#[AsSdcComponent]` or `#[Asset(component)]` (an asset of a
+  [component it names](assets.md#assets-of-components-inserted-later)); `public_path` — `null` when the asset map does
   not know the path; `mapped` — `null` for a URL, linked as it is.
 - `stimulus_controller` — the `controller` variable: its derived `name` (`null`
   outside `component_namespace`, for an anonymous component, or when the component
