@@ -287,6 +287,10 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
 
             file_put_contents($file, '<svg viewBox="0 0 24 24"><path d="VERSION-2"/></svg>');
 
+            // The next request: ux-icons 3 keeps the icons it rendered until the
+            // services are reset, as they are between requests.
+            self::getContainer()->get('services_resetter')->reset();
+
             $this->assertStringContainsString($debug ? 'VERSION-2' : 'VERSION-1', $template->render());
         } finally {
             @unlink($file);

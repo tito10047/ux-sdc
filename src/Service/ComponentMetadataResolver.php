@@ -281,8 +281,11 @@ final class ComponentMetadataResolver
             foreach ($metadata->assets as $asset) {
                 $key = self::assetKey($asset);
 
-                if (isset($positions[$key])) {
-                    $assets[$positions[$key]]['priority'] = max($assets[$positions[$key]]['priority'], $asset['priority']);
+                $position = $positions[$key] ?? null;
+                if (null !== $position && isset($assets[$position])) {
+                    $known = $assets[$position];
+                    $known['priority'] = max($known['priority'], $asset['priority']);
+                    $assets[$position] = $known;
 
                     continue;
                 }
@@ -293,7 +296,7 @@ final class ComponentMetadataResolver
             }
         }
 
-        return $assets;
+        return array_values($assets);
     }
 
     /**

@@ -66,12 +66,39 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
     ) {
     }
 
+    /**
+     * The name a ComponentNode renders, when it is known at compile time: an
+     * attribute up to Twig Components 2.x, an expression node from 3.0 on
+     * (a constant, or a bare name such as `<twig:Alert>`).
+     */
+    private static function componentName(ComponentNode $node): ?string
+    {
+        if ($node->hasAttribute('component')) {
+            $name = $node->getAttribute('component');
+
+            return \is_string($name) ? $name : null;
+        }
+
+        if (!$node->hasNode('component')) {
+            return null;
+        }
+
+        $expression = $node->getNode('component');
+        if ($expression instanceof ConstantExpression) {
+            $value = $expression->getAttribute('value');
+
+            return \is_string($value) ? $value : null;
+        }
+
+        return $expression->hasAttribute('name') && \is_string($expression->getAttribute('name')) ? $expression->getAttribute('name') : null;
+    }
+
     public function enterNode(Node $node, Environment $env): Node
     {
         // {% component 'Button' with {icon: 'undo'} %}, or <twig:Button icon="undo">…</twig:Button>
         if ($node instanceof ComponentNode) {
             $props = $node->hasNode('props') ? $node->getNode('props') : null;
-            if ($props instanceof ArrayExpression && 'ux:icon' !== strtolower((string) $node->getAttribute('component'))) {
+            if ($props instanceof ArrayExpression && 'ux:icon' !== strtolower((string) self::componentName($node))) {
                 $this->rewriteProps($node, $props);
             }
 
@@ -131,8 +158,14 @@ final class ComponentIconNodeVisitor implements NodeVisitorInterface
             return $node;
         }
 
-        if ($nameNode instanceof ConstantExpression && \is_string($icon = $nameNode->getAttribute('value'))) {
-            return new ConstantExpression($this->isBare($icon) ? $prefix . ':' . $icon : $icon, $node->getTemplateLine());
+        if ($nameNode instanceof ConstantExpression) {
+            $icon = $nameNode->getAttribute('value');
+            if ($this->isBare($icon)) {
+                return new ConstantExpression($prefix . ':' . $icon, $node->getTemplateLine());
+            }
+            if (\is_string($icon)) {
+                return new ConstantExpression($icon, $node->getTemplateLine());
+            }
         }
 
         $arguments->setNode('component', new ConstantExpression($prefix, $node->getTemplateLine()));

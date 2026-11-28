@@ -84,6 +84,9 @@ final class ComponentControllersMapGenerator extends ControllersMapGenerator
         return $this->inner->getControllersJsonPath();
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function getControllerPaths(): array
     {
         return $this->inner->getControllerPaths();

@@ -140,6 +140,9 @@ final class DebugSdcSetupTest extends IntegrationTestCase
                 'ux_components_dir' => '%kernel.project_dir%/' . self::COMPONENTS_DIR,
             ],
             'twig' => ['default_path' => '%kernel.project_dir%/tests/Integration/Fixtures/' . $templates],
+            // Twig Components 3 requires `defaults`, which the bundle prepends
+            // only for a component namespace; an application has its own.
+            'twig_component' => ['defaults' => ['App\\Twig\\Components\\' => 'components/']],
         ]);
         $this->assertNotNull(self::$kernel);
 

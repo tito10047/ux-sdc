@@ -141,6 +141,7 @@ final class SetupInspector
     {
         // getControllerPaths() arrived in StimulusBundle 2.x; its paths are
         // those the controllers are looked for in.
+        // @phpstan-ignore function.alreadyNarrowedType (analysed against the newest StimulusBundle)
         if (null === $this->controllersMapGenerator || !method_exists($this->controllersMapGenerator, 'getControllerPaths')) {
             return null;
         }

@@ -415,10 +415,11 @@ EOF
                 continue;
             }
 
-            [$locale, $localePath] = explode('=', $routePath, 2) + [1 => null];
-            if (null === $localePath || !preg_match(self::LOCALE_PATTERN, $locale)) {
+            $parts = explode('=', $routePath, 2);
+            if (2 !== \count($parts) || !preg_match(self::LOCALE_PATTERN, $parts[0])) {
                 throw new RuntimeCommandException(\sprintf('The route path "%s" has to start with "/", or be a locale and a path, e.g. "en=/play".', $routePath));
             }
+            [$locale, $localePath] = $parts;
             if (!str_starts_with($localePath, '/')) {
                 throw new RuntimeCommandException(\sprintf('The route path "%s" of the locale "%s" has to start with "/".', $localePath, $locale));
             }
