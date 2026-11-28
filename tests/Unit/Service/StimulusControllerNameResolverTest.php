@@ -44,6 +44,27 @@ final class StimulusControllerNameResolverTest extends TestCase
     }
 
     /**
+     * With `ux_sdc.stimulus.lowercase_names`: the name StimulusBundle gives the
+     * file, ASCII letters lowercased as ComponentControllersMapGenerator
+     * registers it.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideLowercaseClasses(): iterable
+    {
+        yield 'nested' => ['App\Component\UI\Alert\Alert', 'ui--alert--alert'];
+        yield 'camel case' => ['App\Component\UI\DatePicker\DatePicker', 'ui--datepicker--datepicker'];
+        yield 'underscores' => ['App\Component\Ui_Kit\Date_Picker\Date_Picker', 'ui-kit--date-picker--date-picker'];
+        yield 'non-ASCII letters kept' => ["App\\Component\\\u{C4}rger\\\u{C4}rger", "\u{C4}rger--\u{C4}rger"];
+    }
+
+    #[DataProvider('provideLowercaseClasses')]
+    public function testLowercasesTheNameWhenAsked(string $class, string $expected): void
+    {
+        $this->assertSame($expected, (new StimulusControllerNameResolver('App\Component', [], true))->resolve($class));
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function provideNamespaceSpellings(): iterable

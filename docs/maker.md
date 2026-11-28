@@ -46,7 +46,9 @@ final class DatePicker
 
 `DatePicker_controller.js` is a Stimulus controller with an empty `connect()`.
 Its name, `UI--DatePicker--DatePicker`, keeps capitals, so Stimulus does not call
-its `…ValueChanged()` callbacks; see
+its `…ValueChanged()` callbacks, and its comment says so; with
+`stimulus.lowercase_names` it is `ui--datepicker--datepicker`, and the comment is
+left out. See
 [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 
 By default the stylesheet is not in a cascade layer. Rules in an `@layer` lose to
@@ -84,11 +86,11 @@ declared by a component stylesheet comes after those declared before it.
 | `name` | Component name; `:` or `/` separate directories (`UI:Alert`, `UI/Alert`). Asked for when omitted. |
 | `--stimulus` | Also generate `<Name>_controller.js`. Without the option, asked interactively (default yes); never generated with `--no-interaction`. Needs `symfony/stimulus-bundle` (the template calls its `stimulus_controller()`): without it the option fails and the question is not asked. |
 | `--action` | Also generate a page controller and its template (see below). Without the option, asked interactively (default no). |
-| `--route-path=PATH` | Path of the page's route, instead of the one derived from the name. Implies `--action`. |
+| `--route-path=PATH` | Path of the page's route, instead of the one derived from the name. Repeated as `LOCALE=PATH`, a [localized route](#localized-routes). Implies `--action`. |
 | `--layout=TEMPLATE` | Template the page extends, instead of the one detected. Implies `--action`. |
 | `--css-layer=LAYER` | Cascade layer the stylesheet's rule is wrapped in (`components`, `components.ui`), instead of `ux_sdc.maker.css_layer`. Empty (`--css-layer=`): no layer, whatever the configuration. |
 
-The maker needs `component_namespace`, and writes the PHP class where Composer's
+The maker needs `component_namespace` (set, or [derived from composer.json](configuration.md#component_namespace)), and writes the PHP class where Composer's
 PSR-4 mapping puts it and the other files into `ux_components_dir`. When the two
 do not point to the same directory — or `component_namespace` is not set, or
 Composer does not autoload it — it stops before writing anything and says which
@@ -166,3 +168,22 @@ final class HomepageAction extends AbstractController
 The page template is not an anonymous component, although it sits in
 `ux_components_dir`: a template next to a PHP file of the same name belongs to
 that class (see [Anonymous components](components.md#anonymous-components)).
+
+### Localized routes
+
+`--route-path` given once per locale, as `LOCALE=PATH`, generates a
+[localized route](https://symfony.com/doc/current/routing.html#localized-routes-i18n):
+
+```bash
+php bin/console make:sdc-component Page:Game --route-path=sk=/sk/hra --route-path=en=/en/play
+```
+
+```php
+#[Route(['sk' => '/sk/hra', 'en' => '/en/play'], name: 'app_game')]
+```
+
+Symfony registers it as `app_game.sk` and `app_game.en`, with `_locale` set;
+`path('app_game')` links to the one of the current locale. Without `--route-path`
+the route has one path, also when the application has `enabled_locales`: a prefix
+per locale on the route import (`prefix: {sk: /sk, en: /en}`) localizes every
+generated route at once.

@@ -11,12 +11,15 @@
 
 namespace Tito10047\UX\Sdc\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\UX\Icons\IconFactory;
 use Symfony\UX\Icons\IconFinderInterface;
 use Symfony\UX\Icons\UXIconsBundle;
+use Tito10047\UX\Sdc\Icons\ComponentIcons;
+use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\IconDemo\CardWithIcon;
 use Twig\Environment;
 
 class ComponentIconsIntegrationTest extends IntegrationTestCase
@@ -88,6 +91,81 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
         $this->assertStringContainsString('"sdc:icon-demo:star"', $compiled);
         $this->assertStringContainsString('"mdi:home"', $compiled);
         $this->assertStringContainsString('"go"', $compiled);
+    }
+
+    public function testSdcIconReturnsTheFullNameOfTheComponentsIcon(): void
+    {
+        $html = $this->render();
+
+        $this->assertSame('sdc:icon-demo:arrow', $this->part($html, 'sdc-icon'));
+        $this->assertSame('sdc:icon-demo:arrow', $this->part($html, 'sdc-icon-dynamic'));
+        $this->assertSame('mdi:home', $this->part($html, 'sdc-icon-prefixed'));
+        $this->assertSame('go', $this->part($html, 'sdc-icon-alias'));
+        // outside the components directory, a bare name is the global icon
+        $this->assertSame('arrow', $this->part($html, 'outside-sdc-icon'));
+    }
+
+    public function testSdcIconPassesTheComponentsIconAsAProp(): void
+    {
+        $html = $this->render();
+
+        $this->assertStringContainsString('LOCAL-ARROW', $this->part($html, 'prop-sdc-icon'));
+        $this->assertStringContainsString('LOCAL-ARROW', $this->part($html, 'prop-sdc-icon-dynamic'));
+        // IconDemo has no star.svg: fallback_to_global applies, as for ux_icon('star')
+        $this->assertStringContainsString('GLOBAL-STAR', $this->part($html, 'prop-sdc-icon-fallback'));
+    }
+
+    public function testSdcIconIsReplacedWithAConstantInTheCompiledTemplate(): void
+    {
+        self::bootKernel(self::withIcons([]));
+        /** @var Environment $twig */
+        $twig = self::getContainer()->get('twig');
+
+        $compiled = $twig->compileSource($twig->getLoader()->getSourceContext('IconDemo/CardWithIcon.html.twig'));
+
+        $this->assertStringNotContainsString('sdc_icon', $this->between($compiled, 'data-testid=\"sdc-icon\">', '</span>'));
+        // a variable argument gets the component's name prefix
+        $this->assertStringContainsString('"sdc:icon-demo"', $compiled);
+    }
+
+    public function testPropsAreNotRewrittenByDefault(): void
+    {
+        $html = $this->render();
+
+        $this->assertStringContainsString('GLOBAL-ARROW', $this->part($html, 'prop-literal'));
+        $this->assertStringContainsString('GLOBAL-ARROW', $this->part($html, 'prop-literal-block'));
+    }
+
+    /**
+     * In a process of its own: Twig names a compiled template class after the
+     * template and the extension classes only, so a template compiled by an
+     * earlier test without prop_names would be reused.
+     */
+    #[RunInSeparateProcess]
+    public function testConfiguredPropsNamingAComponentIconFileAreRewritten(): void
+    {
+        self::bootKernel(self::withIcons(['configs' => ['icons' => ['prop_names' => ['icon']]]]));
+        $html = self::getContainer()->get('twig')->render('component_icons.html.twig');
+
+        $this->assertStringContainsString('LOCAL-ARROW', $this->part($html, 'prop-literal'));
+        $this->assertStringContainsString('LOCAL-ARROW', $this->part($html, 'prop-literal-block'));
+        // IconDemo has no star.svg: the prop keeps its value
+        $this->assertStringContainsString('GLOBAL-STAR', $this->part($html, 'prop-literal-global'));
+        $this->assertStringContainsString('GLOBAL-MDI-HOME', $this->part($html, 'prop-literal-prefixed'));
+    }
+
+    public function testPhpHelperBuildsTheFullName(): void
+    {
+        self::bootKernel(self::withIcons([]));
+        $container = self::getContainer();
+        $this->assertTrue($container->has('ux_sdc.icons.names'));
+
+        /** @var ComponentIcons $icons */
+        $icons = $container->get('ux_sdc.icons.names');
+
+        $this->assertSame('sdc:icon-demo:arrow', $icons->name(CardWithIcon::class, 'arrow'));
+        // the alias configured in ux_icons.aliases is known
+        $this->assertSame('go', $icons->name(CardWithIcon::class, 'go'));
     }
 
     public function testEditedComponentIconShowsInDebugMode(): void
@@ -178,6 +256,14 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
         preg_match('#data-testid="'.$testId.'">(.*?)</span>#s', $html, $m);
 
         return $m[1];
+    }
+
+    private function between(string $haystack, string $start, string $end): string
+    {
+        $this->assertStringContainsString($start, $haystack);
+        $from = strpos($haystack, $start) + \strlen($start);
+
+        return substr($haystack, $from, (int) strpos($haystack, $end, $from) - $from);
     }
 
     /**

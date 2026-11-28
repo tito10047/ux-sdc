@@ -29,10 +29,78 @@ What a name in a component's template resolves to:
 | `arrow` (bare, constant) | `<component folder>/arrow.svg`, otherwise the global `arrow` |
 | `mdi:home` (prefixed) | the global icon, untouched |
 | an alias from `ux_icons.aliases` | the alias, untouched |
-| `ux_icon(iconName)` (a variable) | the global icon, untouched: the name is not known at compile time |
+| `ux_icon(iconName)` (a variable) | the global icon, untouched: the name is not known at compile time; use `ux_icon(sdc_icon(iconName))` |
+| `sdc_icon('arrow')` | the string `'sdc:alert:arrow'`, to [pass to another component](#passing-an-icon-to-another-component) |
 | `sdc:alert:arrow` (full name) | Alert's `arrow.svg`, from any template (see below) |
 
 Templates outside `ux_components_dir` are never affected. The lookup follows the file the icon is *written* in: an icon in `Alert.html.twig` belongs to Alert, even inside the content block it passes to another component.
+
+## Passing an icon to another component
+
+Icons are often handed to another component as a prop: `<twig:Button icon="undo">`. The rewrite cannot reach that name: inside `Button`, `ux_icon(icon)` is a variable, and `undo` would be the global icon. Write the prop with `sdc_icon()`, which returns the full name of the icon of the component whose template it is written in:
+
+```twig
+{# src_component/Page/Play/Controls/Controls.html.twig #}
+<twig:Button :icon="sdc_icon('undo')">Undo</twig:Button>  {# icon: 'sdc:page:play:controls:undo' #}
+
+{% set options = [
+    {value: 'x', icon: sdc_icon('mark-x')},
+    {value: 'o', icon: sdc_icon('mark-o')},
+] %}
+<twig:Segmented :options="options" />
+
+{{ ux_icon(sdc_icon(item.icon)) }}                         {# a variable works too #}
+
+{# src_component/UI/Button/Button.html.twig: nothing to change #}
+<button>{{ ux_icon(icon) }}{% block content %}{% endblock %}</button>
+```
+
+`sdc_icon()` follows the same rules as the rewrite: a prefixed name (`mdi:home`) or an alias is returned unchanged, and outside `ux_components_dir` every name is returned unchanged, so it is the global icon there. The name does not depend on the file: with `fallback_to_global: true`, `sdc_icon('star')` in a component without `star.svg` renders the global `star`, as `ux_icon('star')` would. With a constant argument the call is replaced with the name at compile time and costs nothing when rendering.
+
+### Rewriting icon props
+
+If the icon props of your components have the same name, the bundle can rewrite their constant values the way it rewrites `ux_icon('arrow')`, so the plain attribute works:
+
+```yaml
+# config/packages/ux_sdc.yaml
+ux_sdc:
+    icons:
+        prop_names: [icon]
+```
+
+```twig
+{# src_component/Page/Play/Controls/Controls.html.twig, with undo.svg next to it #}
+<twig:Button icon="undo">Undo</twig:Button>  {# icon: 'sdc:page:play:controls:undo' #}
+<twig:Button icon="star">Rate</twig:Button>  {# no star.svg in Controls/: icon: 'star' #}
+```
+
+Only a constant value of a listed prop, on a `<twig:…>` tag or `component()` call in a template from `ux_components_dir`, is rewritten, and only when the component has that SVG file: a prop naming a global icon, or something that is not an icon at all (`icon="warning"` used as a CSS class), keeps its value. Since the file is looked for when Twig compiles the template, an SVG added later is used once the template is compiled again: run `bin/console cache:clear`, or edit the template. The same holds after changing `prop_names`. `sdc_icon()` does not have this catch, which makes it the safer choice when the icon might not exist yet.
+
+### In PHP
+
+To build a name in PHP, a menu in the component class for example, use the `Tito10047\UX\Sdc\Icons\ComponentIcons` service (autowirable). Its `name()` takes the component class, whose folder holds the icon:
+
+```php
+use Tito10047\UX\Sdc\Icons\ComponentIcons;
+
+#[AsTwigComponent]
+final class Controls
+{
+    public function __construct(private readonly ComponentIcons $icons)
+    {
+    }
+
+    public function getActions(): array
+    {
+        return [
+            ['label' => 'Undo', 'icon' => $this->icons->name(self::class, 'undo')], // 'sdc:page:play:controls:undo'
+            ['label' => 'Home', 'icon' => $this->icons->name(self::class, 'mdi:home')], // 'mdi:home', unchanged
+        ];
+    }
+}
+```
+
+It applies the rules of `sdc_icon()` and throws an `InvalidArgumentException` for a class outside `ux_components_dir`.
 
 ## Using a component's icon from elsewhere
 
@@ -53,7 +121,7 @@ Every component icon also has a full name, `sdc:<component folder>:<icon>`, whic
 {{ ux_icon('sdc:form:text-input:eye') }}
 ```
 
-A full name is prefixed, so it is used as written, without the rewrite. `ux:sdc:icons:import` prints it after importing. Keep in mind:
+A full name is prefixed, so it is used as written, without the rewrite. `ux:sdc:icons:import` prints it after importing, and `debug:sdc Alert` lists the full name of every icon of the component, with the bare names its template uses without a file (see [Diagnostics](diagnostics.md#icons)). Keep in mind:
 
 - The name follows the folder: renaming or moving `Alert/` changes it, and templates that borrow its icons must change with it. An icon several components share is usually better in the global `assets/icons/`.
 - With `fallback_to_global: true`, a full name whose file is missing (`sdc:alert:arrow` when Alert has no `arrow.svg`) renders the global `arrow`, the same as the bare name inside Alert would.
@@ -84,6 +152,7 @@ ux_sdc:
         enabled: true             # false turns the feature off
         subdir: ''                # 'icons' → src_component/Alert/icons/arrow.svg
         fallback_to_global: true  # false: a bare name the component lacks is an error
+        prop_names: []            # [icon]: rewrite <twig:Button icon="undo"> too, see above
 
 # config/packages/ux_icons.yaml
 ux_icons:
@@ -103,7 +172,7 @@ Global icons in `assets/icons/` are cached by ux-icons in every environment, wit
 
 ## How it works
 
-1. While Twig compiles a template from `ux_components_dir`, a node visitor rewrites each constant bare icon name to one that names the component: `'arrow'` in `Form/TextInput/TextInput.html.twig` becomes `'sdc:form:text-input:arrow'`. It happens once, at compile time; the compiled template holds the final name and rendering does no extra work.
+1. While Twig compiles a template from `ux_components_dir`, a node visitor rewrites each constant bare icon name to one that names the component: `'arrow'` in `Form/TextInput/TextInput.html.twig` becomes `'sdc:form:text-input:arrow'`. The same visitor replaces `sdc_icon('arrow')` with that name and rewrites the props listed in `prop_names`. It happens once, at compile time; the compiled template holds the final name and rendering does no extra work.
 2. A registry added to the ux-icons registry chain serves `sdc:…` names from the component's folder, falling back to the global icon. Every other name passes through untouched.
 3. Because the name is unique per component, the ux-icons cache keeps two components' `arrow.svg` apart, and everything ux-icons applies around a registry still applies: the icon cache, `ignore_not_found`, `default_icon_attributes`. In debug mode only, the icon renderer gets `sdc:…` names past the cache, straight from the registry.
 4. On ux-icons 3, component icons are added to the icon cache warmer (`cache:warmup`, `ux:icons:warm-cache`). On ux-icons 2, a component icon is cached on its first rendering.

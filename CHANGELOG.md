@@ -84,17 +84,26 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   `{{ importmap() }}`. Until it is merged, see *Without the recipe* in
   [`docs/installation.md`](docs/installation.md#without-the-recipe).
 
+- `sdc_icon('undo')` returns the full name of the component's own icon, to pass it
+  as a prop (`<twig:Button :icon="sdc_icon('undo')">`); `ComponentIcons::name()`
+  builds it in PHP. Opt-in `ux_sdc.icons.prop_names` rewrites constant icon props
+  that have a file in the component's folder. See [Component icons](docs/icons.md).
 - `#[Asset(component: FeedItem::class)]` (or a component name) loads every asset of
   another component, for children that first arrive through SSE, a Turbo Stream or
   `fetch()`. See [Assets](docs/assets.md).
 - `AssetRegistry::isolate(callable)`: components rendered inside the callback (a PDF,
   a string a service keeps) add no assets to the response. `TemplatedEmail` bodies
   are isolated automatically.
+- `ux_sdc.stimulus.lowercase_names` (opt-in) registers component controllers under
+  lowercase names, so `…ValueChanged()` callbacks and outlet changes work.
 - `make:sdc-component --css-layer=LAYER` and `ux_sdc.maker.css_layer` wrap the
-  generated stylesheet in a cascade layer.
-- `debug:sdc` reports a missing `component_namespace`, without which no class of
-  `ux_components_dir` is registered; with `--strict` it fails. Its JSON has a
-  `setup` key.
+  generated stylesheet in a cascade layer; `--route-path` takes `LOCALE=PATH` more
+  than once for a localized route.
+- `debug:sdc` shows the setup — component namespace and where it came from, component
+  directory, effective Stimulus controller paths, templates calling
+  `render_component_assets()` — and reports setup problems (no namespace, no
+  placeholder, missing directory, controllers outside the Stimulus paths); with
+  `--strict` they fail. The detail view and JSON list the component's icons.
 
 ### Changed
 
@@ -155,6 +164,9 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   `UPGRADE.md`. The package archive ships `src/`, `config/`, `assets/`,
   `templates/`, `skeleton/` and the documentation, without tests and tooling.
 
+- `component_namespace` is derived from the PSR-4 mapping of `ux_components_dir` in
+  the application's `composer.json` when it is not set; `false` turns registration
+  off.
 - The loader controller is added to `<body>` of every page with the
   `render_component_assets()` placeholder; `ux_sdc.stimulus.attach_loader: false`
   turns it off.

@@ -27,7 +27,8 @@ available — and with contrib recipes allowed
 
 - registers the bundle;
 - creates `config/packages/ux_sdc.yaml` with `ux_components_dir` and
-  `component_namespace` (`src_component/` and `App\Component`);
+  `component_namespace` (`src_component/` and `App\Component`; without it, the
+  namespace is [derived from composer.json](configuration.md#component_namespace));
 - creates `config/routes/ux_sdc.yaml`, the import of the routes of the component
   directory;
 - creates the `src_component/` directory;
@@ -80,6 +81,11 @@ ux_sdc:
     component_namespace: 'App\Component'
 ```
 
+Both lines can be left out with the defaults: `ux_components_dir` is
+`src_component/`, and without `component_namespace` the bundle takes the
+namespace the `composer.json` of step 2 maps to it (see
+[`component_namespace`](configuration.md#component_namespace)).
+
 The two must describe the same mapping: `App\Component\Alert\Alert` lives in
 `src_component/Alert/Alert.php`. With `component_namespace` set, every class in
 `ux_components_dir` is registered as an autowired and autoconfigured service,
@@ -115,8 +121,10 @@ For Live Components and Turbo, also enable the loader controller in
 `assets/controllers.json`; the bundle attaches it to `<body>` — see
 [The loader controller](live-and-turbo.md#the-loader-controller).
 
-**Check the setup** with `php bin/console debug:sdc`: it warns when there is no
-`component_namespace` (see [Diagnostics](diagnostics.md)).
+**Check the setup** with `php bin/console debug:sdc`: its header shows the
+component namespace, the Stimulus controller paths and the templates that call
+`render_component_assets()`, and it warns when there is no namespace or no such
+template (see [Diagnostics](diagnostics.md#the-setup)).
 
 **5. Import the routes of the component directory**, for `#[Route]` controllers
 next to components, such as the pages `make:sdc-component --action` generates:

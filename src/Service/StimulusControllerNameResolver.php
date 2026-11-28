@@ -26,6 +26,11 @@ use Symfony\UX\TwigComponent\Attribute\ExposeInTemplate;
  * `UI--Date-Picker--Date-Picker` — which is what this resolver derives from
  * the class name relative to `component_namespace`.
  *
+ * With `ux_sdc.stimulus.lowercase_names`, the bundle registers the
+ * controllers of the component directory under that name in lowercase
+ * (ComponentControllersMapGenerator), and this resolver lowercases it the same
+ * way: `ui--date-picker--date-picker`.
+ *
  * The bundle hands that name to the template as `controller`, unless the
  * component exposes a `controller` variable of its own.
  *
@@ -51,9 +56,15 @@ final class StimulusControllerNameResolver
      *                                                                 class, worked out when the container is built
      *                                                                 with `ux_sdc.metadata_cache` on; a class
      *                                                                 missing from it is looked into on render
+     * @param bool                             $lowercase              whether the controllers of the component
+     *                                                                 directory are registered in lowercase, see
+     *                                                                 ComponentControllersMapGenerator
      */
-    public function __construct(?string $componentNamespace, array $ownControllerVariables = [])
-    {
+    public function __construct(
+        ?string $componentNamespace,
+        array $ownControllerVariables = [],
+        private readonly bool $lowercase = false,
+    ) {
         $this->ownControllerVariables = $ownControllerVariables;
 
         $componentNamespace = trim((string) $componentNamespace, '\\');
@@ -72,7 +83,19 @@ final class StimulusControllerNameResolver
             return null;
         }
 
-        return strtr(substr($class, \strlen($this->componentNamespace)), ['\\' => '--', '_' => '-']);
+        $name = strtr(substr($class, \strlen($this->componentNamespace)), ['\\' => '--', '_' => '-']);
+
+        return $this->lowercase ? self::lowercase($name) : $name;
+    }
+
+    /**
+     * Lowercases ASCII letters only, as the HTML parser does with attribute
+     * names (`data-UI--Alert-target` is `data-ui--alert-target` in the DOM),
+     * whatever the locale; strtolower() depends on it before PHP 8.2.
+     */
+    public static function lowercase(string $name): string
+    {
+        return strtr($name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
     }
 
     /**

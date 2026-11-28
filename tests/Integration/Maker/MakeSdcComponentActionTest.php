@@ -177,13 +177,48 @@ final class MakeSdcComponentActionTest extends FunctionalTestCase
     public function testOptionsOverrideRoutePathAndLayout(): void
     {
         // Either option asks for an action by itself.
-        $tester = $this->runMaker(self::LAYOUT, ['name' => 'Page:Homepage', '--route-path' => '/', '--layout' => 'base.html.twig']);
+        $tester = $this->runMaker(self::LAYOUT, ['name' => 'Page:Homepage', '--route-path' => ['/'], '--layout' => 'base.html.twig']);
 
         $tester->assertCommandIsSuccessful();
         $this->assertStringContainsString("#[Route('/', name: 'app_homepage')]", (string) file_get_contents(self::COMPONENT_DIR.'/Page/Homepage/HomepageAction.php'));
         $twig = (string) file_get_contents(self::COMPONENT_DIR.'/Page/Homepage/HomepageAction.html.twig');
         $this->assertStringContainsString("{% extends 'base.html.twig' %}", $twig);
         $this->assertStringContainsString('{% block body %}', $twig);
+    }
+
+    public function testLocalizedRoute(): void
+    {
+        $tester = $this->runMaker(self::FLEX, ['name' => 'Page:Game', '--route-path' => ['sk=/sk/hra', 'en=/en/play']]);
+
+        $tester->assertCommandIsSuccessful();
+        $this->assertStringContainsString("#[Route(['sk' => '/sk/hra', 'en' => '/en/play'], name: 'app_game')]", (string) file_get_contents(self::COMPONENT_DIR.'/Page/Game/GameAction.php'));
+        $this->assertStringContainsString('The page is served at /sk/hra for sk, /en/play for en (route app_game) once its route is loaded.', $tester->getDisplay());
+    }
+
+    /**
+     * Symfony serves each path under the route name and the locale, with
+     * _locale set.
+     */
+    public function testLocalizedRouteRendersThroughTheKernel(): void
+    {
+        $this->runMaker(self::FLEX, ['name' => 'Page:Game', '--route-path' => ['sk=/sk/hra', 'en=/en/play']])->assertCommandIsSuccessful();
+        self::ensureKernelShutdown();
+
+        $client = self::createClient([
+            'twig' => ['default_path' => self::FLEX],
+            'route_imports' => [['.', 'ux_sdc']],
+        ]);
+
+        foreach (['/sk/hra', '/en/play'] as $path) {
+            $client->request('GET', $path);
+            self::assertResponseIsSuccessful();
+            $this->assertMatchesRegularExpression('#<div\s+class="game">#', (string) $client->getResponse()->getContent());
+        }
+
+        $router = self::getContainer()->get('router');
+        $this->assertInstanceOf(\Symfony\Component\Routing\RouterInterface::class, $router);
+        $this->assertSame('sk', $router->getRouteCollection()->get('app_game.sk')?->getDefault('_locale'));
+        $this->assertSame('/en/play', $router->getRouteCollection()->get('app_game.en')?->getPath());
     }
 
     public function testInteractiveAction(): void
@@ -331,18 +366,22 @@ final class MakeSdcComponentActionTest extends FunctionalTestCase
     }
 
     /**
-     * @return iterable<string, array{string, array<string, string|bool>, string}>
+     * @return iterable<string, array{string, array<string, string|bool|list<string>>, string}>
      */
     public static function provideUnusableInput(): iterable
     {
         yield 'no layout' => [self::NO_LAYOUT, ['--action' => true], 'Twig finds none of "layout.html.twig", "base.html.twig". Pass the template your pages extend with --layout.'];
         yield 'unknown --layout' => [self::FLEX, ['--layout' => 'missing.html.twig'], 'The layout "missing.html.twig" given with --layout is not a template Twig can find.'];
         yield 'layout without a block to fill' => [self::FLEX, ['--layout' => 'plain.html.twig'], 'The layout "plain.html.twig" has none of the blocks "content", "body" the action template could fill.'];
-        yield 'relative route path' => [self::FLEX, ['--route-path' => 'homepage'], 'The route path "homepage" has to start with "/".'];
+        yield 'relative route path' => [self::FLEX, ['--route-path' => ['homepage']], 'The route path "homepage" has to start with "/", or be a locale and a path, e.g. "en=/play".'];
+        yield 'two route paths' => [self::FLEX, ['--route-path' => ['/', '/home']], '--route-path is given the paths "/" and "/home": a route has one path, or one per locale'];
+        yield 'relative localized path' => [self::FLEX, ['--route-path' => ['en=home']], 'The route path "home" of the locale "en" has to start with "/".'];
+        yield 'locale given twice' => [self::FLEX, ['--route-path' => ['en=/home', 'en=/start']], '--route-path is given two paths for the locale "en".'];
+        yield 'path and paths per locale' => [self::FLEX, ['--route-path' => ['/home', 'en=/start']], '--route-path is given the path "/home" and paths per locale'];
     }
 
     /**
-     * @param array<string, string|bool> $options
+     * @param array<string, string|bool|list<string>> $options
      */
     #[DataProvider('provideUnusableInput')]
     public function testUnusableInputFailsBeforeAnythingIsWritten(string $templates, array $options, string $message): void
@@ -358,7 +397,7 @@ final class MakeSdcComponentActionTest extends FunctionalTestCase
     }
 
     /**
-     * @param array<string, string|bool> $input
+     * @param array<string, string|bool|list<string>> $input
      */
     private function runMaker(string $templates, array $input): CommandTester
     {

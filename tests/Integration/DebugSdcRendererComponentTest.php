@@ -152,12 +152,16 @@ final class DebugSdcRendererComponentTest extends IntegrationTestCase
             'configs' => [
                 'metadata_cache' => $metadataCache,
                 // A vendor class, as UXIconComponent is: outside the namespace
-                // of the application's components, whose directory is empty.
-                'component_namespace' => 'App\\Component',
-                'ux_components_dir' => $directory . '/Empty',
+                // of the application's components. The application registers
+                // none, which is not a problem of its setup.
+                'component_namespace' => false,
+                'ux_components_dir' => $directory,
             ],
-            // No template, so no anonymous component.
-            'twig' => ['default_path' => $directory],
+            // No template, so no anonymous component; and a layout alone.
+            'twig' => [
+                'default_path' => $directory,
+                'paths' => ['%kernel.project_dir%/tests/Integration/Fixtures/DebugSdcLayout' => null],
+            ],
             // What the recipe of Twig Components configures, without which 3.x does not boot.
             'twig_component' => ['defaults' => ['App\\Twig\\Components\\' => 'components/']],
             'bundles' => [new IconBundle()],

@@ -20,7 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class <?= $class_name ?> extends AbstractController
 {
-    #[Route(<?= var_export($route_path, true) ?>, name: <?= var_export($route_name, true) ?>)]
+    #[Route(<?= $route_path ?>, name: <?= var_export($route_name, true) ?>)]
     public function __invoke(): Response
     {
         return $this->render(<?= var_export($template_name, true) ?>);

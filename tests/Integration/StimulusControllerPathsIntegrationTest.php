@@ -13,6 +13,7 @@ namespace Tito10047\UX\Sdc\Tests\Integration;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\UX\StimulusBundle\AssetMapper\ControllersMapGenerator;
 use Symfony\UX\StimulusBundle\StimulusBundle;
@@ -146,6 +147,75 @@ class StimulusControllerPathsIntegrationTest extends TestCase
     }
 
     /**
+     * `ux_sdc.stimulus.lowercase_names`: the controllers of the component
+     * directory are registered, and compiled into StimulusBundle's loader,
+     * under a lowercase name; those of the application keep theirs.
+     */
+    public function testLowercaseNamesRenameOnlyComponentControllers(): void
+    {
+        $applicationDir = $this->temporaryDirectory('controllers');
+        file_put_contents($applicationDir.'/Hello_controller.js', 'export default class {}');
+
+        $componentDir = $this->temporaryDirectory('src_component');
+        (new Filesystem())->mkdir($componentDir.'/UI/Date_Picker');
+        file_put_contents($componentDir.'/UI/Date_Picker/Date_Picker_controller.js', "/* stimulusFetch: 'lazy' */\nexport default class {}");
+
+        $controllersJson = $this->temporaryPath('controllers.json');
+        file_put_contents($controllersJson, '{"controllers": {}, "entrypoints": []}');
+
+        $kernel = $this->bootKernel(
+            ['ux_components_dir' => $componentDir, 'stimulus' => ['lowercase_names' => true]],
+            ['controller_paths' => [$applicationDir], 'controllers_json' => $controllersJson],
+            ['asset_mapper' => ['paths' => [$applicationDir]]],
+        );
+
+        $controllerNames = array_keys($this->generator($kernel)->getControllersMap());
+        sort($controllerNames);
+        $this->assertSame(['Hello', 'ui--date-picker--date-picker'], $controllerNames);
+
+        $assetMapper = $kernel->getContainer()->get('test.service_container')->get('asset_mapper');
+        $this->assertInstanceOf(AssetMapperInterface::class, $assetMapper);
+        $loader = (string) $assetMapper->getAsset('@symfony/stimulus-bundle/controllers.js')?->content;
+        // Lazy: registered by name, imported on first use.
+        $this->assertStringContainsString('"ui--date-picker--date-picker": () => import(', $loader);
+        $this->assertStringNotContainsString('UI--Date-Picker', $loader);
+        $this->assertStringContainsString('"Hello"', $loader);
+    }
+
+    /**
+     * An application that lists the directory in "stimulus.controller_paths"
+     * itself, with "ux_sdc.stimulus.enabled: false", gets the lowercase names too.
+     */
+    public function testLowercaseNamesWithTheDirectoryListedByTheApplication(): void
+    {
+        $componentDir = $this->temporaryDirectory('src_component');
+        (new Filesystem())->mkdir($componentDir.'/Alert');
+        file_put_contents($componentDir.'/Alert/Alert_controller.js', 'export default class {}');
+
+        $kernel = $this->bootKernel(
+            ['ux_components_dir' => $componentDir, 'stimulus' => ['enabled' => false, 'lowercase_names' => true]],
+            ['controller_paths' => [$componentDir]],
+        );
+
+        $this->assertSame(['alert--alert'], array_keys($this->generator($kernel)->getControllersMap()));
+    }
+
+    public function testLowercaseNamesFailOnTwoControllersOfTheSameName(): void
+    {
+        $componentDir = $this->temporaryDirectory('src_component');
+        (new Filesystem())->mkdir([$componentDir.'/Alert', $componentDir.'/alert']);
+        file_put_contents($componentDir.'/Alert/Alert_controller.js', 'export default class {}');
+        file_put_contents($componentDir.'/alert/alert_controller.js', 'export default class {}');
+
+        $generator = $this->generator($this->bootKernel(['ux_components_dir' => $componentDir, 'stimulus' => ['lowercase_names' => true]], null));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Two Stimulus controllers are registered as "alert--alert"');
+
+        $generator->getControllersMap();
+    }
+
+    /**
      * @param array<string, mixed>      $sdcConfig
      * @param array<string, mixed>|null $stimulusConfig
      *
@@ -165,10 +235,25 @@ class StimulusControllerPathsIntegrationTest extends TestCase
      */
     private function controllersMapGenerator(array $sdcConfig, ?array $stimulusConfig, array $frameworkConfig = []): ControllersMapGenerator
     {
+        return $this->generator($this->bootKernel($sdcConfig, $stimulusConfig, $frameworkConfig));
+    }
+
+    /**
+     * @param array<string, mixed>      $sdcConfig
+     * @param array<string, mixed>|null $stimulusConfig
+     * @param array<string, mixed>      $frameworkConfig
+     */
+    private function bootKernel(array $sdcConfig, ?array $stimulusConfig, array $frameworkConfig = []): TestKernel
+    {
         $kernel = new TestKernel($sdcConfig, 'test', true, $frameworkConfig, $stimulusConfig);
         $this->kernels[] = $kernel;
         $kernel->boot();
 
+        return $kernel;
+    }
+
+    private function generator(TestKernel $kernel): ControllersMapGenerator
+    {
         // The generator is the one consumer of the controller paths: it finds
         // the controllers in them, and the loader compiler reads them back from it.
         $generator = $kernel->getContainer()->get('test.service_container')->get('stimulus.asset_mapper.controllers_map_generator');

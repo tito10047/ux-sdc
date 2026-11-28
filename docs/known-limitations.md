@@ -2,9 +2,9 @@
 
 ## Known limitations
 
-- **Component controller names keep their capitals.** Stimulus does not call
-  `…ValueChanged()` callbacks of such a controller and needs bracket access for
-  its outlets; see
+- **Component controller names keep their capitals** unless
+  `stimulus.lowercase_names` is on. Stimulus does not call `…ValueChanged()`
+  callbacks of such a controller and needs bracket access for its outlets; see
   [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 - **Fragments render before their stylesheets load.** The loader adds the
   stylesheets of a Live re-render or a Turbo Frame/Stream as the response arrives,
@@ -43,8 +43,9 @@
 - **Component icons with a dynamic name.** A component's own icon is found when
   its name is a constant in the template (`ux_icon('arrow')`); the name is
   rewritten when Twig compiles the template. `ux_icon(iconName)` resolves
-  globally — pass the full name (`sdc:alert:arrow`) instead. See
-  [Component icons](icons.md).
+  globally — build the name with `sdc_icon(iconName)` in the component's
+  template, or pass the full name (`sdc:alert:arrow`). See
+  [Component icons](icons.md#passing-an-icon-to-another-component).
 - **Edited global icons in development.** ux-icons caches every icon without
   checking its file again. Component icons are read from their file on every
   rendering in debug mode, but an edited SVG in `assets/icons/` shows only after

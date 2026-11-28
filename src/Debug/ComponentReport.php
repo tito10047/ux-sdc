@@ -34,6 +34,15 @@ use Tito10047\UX\Sdc\Service\ComponentMetadata;
  *
  * @phpstan-type ReportedStimulusController array{name: string|null, set_by_component: bool, used: bool, registered: bool|null}
  *
+ * `ReportedIcon` is a component-local icon: `name` as the template writes it,
+ * `full_name` the `sdc:…` name it goes by in ux-icons (null for a file whose
+ * name is not a valid icon name), `file` relative to `ux_components_dir`
+ * (null for a name the template uses without a file), whether the template
+ * `used` it (null when the template does not compile), and for a name without
+ * a file, whether it falls back to a `global` icon of that name.
+ *
+ * @phpstan-type ReportedIcon array{name: string, full_name: string|null, file: string|null, used: bool|null, global: bool|null}
+ *
  * @internal
  */
 final class ComponentReport
@@ -60,6 +69,7 @@ final class ComponentReport
      * @param ReportedStimulusController $stimulusController
      * @param list<ReportedRoute>        $routes             routes of the controllers in the namespace of the component class
      * @param list<string>               $problems
+     * @param list<ReportedIcon>|null    $icons              null when the template is not in `ux_components_dir`, or component icons are off
      */
     public function __construct(
         public readonly string $name,
@@ -71,6 +81,7 @@ final class ComponentReport
         public readonly array $stimulusController,
         public readonly array $routes,
         public readonly array $problems,
+        public readonly ?array $icons = null,
     ) {
     }
 
@@ -94,6 +105,7 @@ final class ComponentReport
             ),
             'stimulus_controller' => $this->stimulusController,
             'routes' => $this->routes,
+            'icons' => $this->icons,
             'problems' => $this->problems,
         ];
     }
