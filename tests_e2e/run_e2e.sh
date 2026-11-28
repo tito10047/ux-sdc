@@ -15,8 +15,8 @@
 #            Stimulus controller registered eagerly, so it is loaded on every
 #            page there, and nothing it imports may come from LiveComponent.
 #
-# Both variants attach the asset loader to <body>, as the post-install message
-# of the recipe says to for Live Components and Turbo Frames.
+# Neither variant attaches the asset loader to <body> in a template: the bundle
+# adds it to the served page, which is checked.
 #
 # Environment:
 #   E2E_VARIANT   the variant, when no argument is given (default: full)
@@ -268,17 +268,6 @@ build_application() {
 
     step "Copy the application files of tests_e2e/basic/"
     run cp -R "$SCRIPT_DIR/basic/." "$APP_DIR/"
-
-    step "Attach the asset loader to <body> (post-install message of the recipe, step 2)"
-    run php -r '
-        $file = "templates/base.html.twig";
-        $contents = str_replace("<body>", "<body {{ stimulus_controller(sdc_loader_controller) }}>", file_get_contents($file), $count);
-        if (1 !== $count) {
-            fwrite(STDERR, "$file has $count <body> tags, expected one.\n");
-            exit(1);
-        }
-        file_put_contents($file, $contents);
-    '
 
     if [[ $VARIANT == full ]]; then
         step "Generate a page with the maker"

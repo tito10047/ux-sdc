@@ -27,9 +27,23 @@ trait Stimulus
 {
     private ?string $componentNamespace = null;
 
+    private ?StimulusControllerNameResolver $stimulusControllerNameResolver = null;
+
     public function setComponentNamespace(string $namespace): void
     {
         $this->componentNamespace = $namespace;
+    }
+
+    /**
+     * Called by the bundle right after setComponentNamespace(), with the
+     * resolver that names the controllers of the templates, so that the name
+     * follows `ux_sdc.stimulus.lowercase_names` as `{{ controller }}` does.
+     *
+     * @internal
+     */
+    public function setStimulusControllerNameResolver(StimulusControllerNameResolver $resolver): void
+    {
+        $this->stimulusControllerNameResolver = $resolver;
     }
 
     #[ExposeInTemplate("controller")]
@@ -39,7 +53,7 @@ trait Stimulus
             throw new \LogicException('Component namespace is not set. Did you forget to implement ComponentNamespaceInterface?');
         }
 
-        return (new StimulusControllerNameResolver($this->componentNamespace))->resolve(self::class)
+        return ($this->stimulusControllerNameResolver ?? new StimulusControllerNameResolver($this->componentNamespace))->resolve(self::class)
             ?? throw new \LogicException(\sprintf('Cannot name the Stimulus controller of "%s": the class is not in the component namespace "%s", so no controller in the component directory is named after it.', self::class, $this->componentNamespace));
     }
 }

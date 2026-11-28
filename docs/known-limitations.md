@@ -2,9 +2,9 @@
 
 ## Known limitations
 
-- **Component controller names keep their capitals.** Stimulus does not call
-  `…ValueChanged()` callbacks of such a controller and needs bracket access for
-  its outlets; see
+- **Component controller names keep their capitals** unless
+  `stimulus.lowercase_names` is on. Stimulus does not call `…ValueChanged()`
+  callbacks of such a controller and needs bracket access for its outlets; see
   [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 - **Fragments render before their stylesheets load.** The loader adds the
   stylesheets of a Live re-render or a Turbo Frame/Stream as the response arrives,

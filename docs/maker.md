@@ -46,7 +46,9 @@ final class DatePicker
 
 `DatePicker_controller.js` is a Stimulus controller with an empty `connect()`.
 Its name, `UI--DatePicker--DatePicker`, keeps capitals, so Stimulus does not call
-its `…ValueChanged()` callbacks; see
+its `…ValueChanged()` callbacks, and its comment says so; with
+`stimulus.lowercase_names` it is `ui--datepicker--datepicker`, and the comment is
+left out. See
 [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 
 By default the stylesheet is not in a cascade layer. Rules in an `@layer` lose to

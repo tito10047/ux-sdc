@@ -29,6 +29,12 @@ use Tito10047\UX\Sdc\DataCollector\RequestTrace;
  * early, but a proxy or a CDN may drop it, and an HTML cache stores the page
  * without it; the `<link rel="preload">` tag goes wherever the page goes.
  *
+ * It also attaches the loader controller to the `<body>` of the page, which
+ * adds the assets of the components that arrive later with a Live Component
+ * re-render or a Turbo Frame/Stream. An attribute rather than a script: it
+ * needs no CSP nonce, and `<body>` connects before the Live Components inside
+ * it, on the first load as after each Turbo visit.
+ *
  * @internal
  */
 final class PageAssetInjector
@@ -41,6 +47,9 @@ final class PageAssetInjector
      *                                       renders the page
      * @param RequestTrace|null $trace       records an import map that comes after the tags, for
      *                                       the profiler; null without it
+     * @param string|null       $loaderController the identifier of the loader controller to attach
+     *                                            to `<body>`; null to leave that to the application
+     *                                            (`ux_sdc.stimulus.attach_loader: false`, no StimulusBundle)
      */
     public function __construct(
         private readonly AssetTagRenderer $tagRenderer,
@@ -49,6 +58,7 @@ final class PageAssetInjector
         private readonly ?LoggerInterface $logger = null,
         private readonly bool $debug = false,
         private readonly ?RequestTrace $trace = null,
+        private readonly ?string $loaderController = null,
     ) {
     }
 
@@ -109,7 +119,7 @@ final class PageAssetInjector
         // removed: injecting there too would load every stylesheet twice and run
         // every script twice.
         $parts = explode($this->placeholder, $content);
-        $content = array_shift($parts) . $html . implode('', $parts);
+        $content = $this->attachLoader(array_shift($parts) . $html . implode('', $parts));
 
         $response->setContent($content);
 
@@ -120,6 +130,48 @@ final class PageAssetInjector
         }
 
         $this->addPreloadLinks($request, $links);
+    }
+
+    /**
+     * Adds the loader controller to the `data-controller` of the `<body>` tag,
+     * creating the attribute when there is none. A page that names the loader
+     * anywhere already — `<body {{ stimulus_controller(sdc_loader_controller) }}>`,
+     * or on `<html>` — is left as it is. A page without a `<body>` tag (the
+     * HTML parser adds the element by itself) gets nothing: the application
+     * attaches the loader itself.
+     */
+    private function attachLoader(string $content): string
+    {
+        if (null === $this->loaderController || str_contains($content, $this->loaderController)) {
+            return $content;
+        }
+
+        // After </head>: a script in <head> may well contain "<body".
+        $headEnd = stripos($content, '</head>');
+        if (1 !== preg_match('/<body(?=[\s\/>])[^>]*>/i', $content, $match, \PREG_OFFSET_CAPTURE, false === $headEnd ? 0 : $headEnd)) {
+            return $content;
+        }
+
+        [$tag, $offset] = $match[0];
+
+        // The value of an existing data-controller, quoted or not; written back
+        // double-quoted, with the loader after the controllers already there.
+        if (1 === preg_match('/(\sdata-controller)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))/i', $tag, $attribute, \PREG_OFFSET_CAPTURE)) {
+            $value = '';
+            foreach ([2, 3, 4] as $group) {
+                if (isset($attribute[$group]) && -1 !== $attribute[$group][1]) {
+                    $value = $attribute[$group][0];
+                }
+            }
+
+            $value = trim(str_replace('"', '&quot;', $value));
+            $replacement = \sprintf('%s="%s"', $attribute[1][0], '' === $value ? $this->loaderController : $value.' '.$this->loaderController);
+            $newTag = substr_replace($tag, $replacement, $attribute[0][1], \strlen($attribute[0][0]));
+        } else {
+            $newTag = substr_replace($tag, \sprintf(' data-controller="%s"', $this->loaderController), 5, 0);
+        }
+
+        return substr_replace($content, $newTag, $offset, \strlen($tag));
     }
 
     /**

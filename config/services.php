@@ -260,6 +260,7 @@ return static function (ContainerConfigurator $container): void {
                 // Where the Flex recipe puts config/routes/ux_sdc.yaml.
                 '%kernel.project_dir%/config',
                 '%ux_sdc.maker.css_layer%',
+                '%.ux_sdc.stimulus.lowercase_names%',
             ])
             ->tag('maker.command');
     }

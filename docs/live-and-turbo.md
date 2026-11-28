@@ -10,17 +10,49 @@ controller shipped with the bundle, the *loader*, adds the missing ones to
 
 ## The loader controller
 
-Attach it once, to `<body>`:
+The bundle attaches it to the `<body>` of every page with the
+`render_component_assets()` placeholder, whether or not the page renders a
+component — a component may first arrive with a later re-render. The response
+gets `data-controller="tito10047--ux-sdc--sdc-loader"` on its `<body>` tag, next
+to the controllers already there:
+
+```html
+<body class="page" data-controller="theme tito10047--ux-sdc--sdc-loader">
+```
+
+It is an attribute, not a script, so it needs no CSP nonce, and `<body>` connects
+before the Live Components inside it — on the first load as after every Turbo
+visit, which replaces `<body>`. It is only needed for Live Components, Turbo
+Frames and Turbo Streams; it depends on nothing but Stimulus, and does nothing
+without them. A fragment your own script fetches is for that script to handle,
+see [below](#the-x-sdc-assets-header).
+
+Nothing is added when:
+
+- the page already names the loader anywhere: you attached it yourself, with
+  `{{ stimulus_controller(sdc_loader_controller) }}` on `<body>` or another element;
+- the page has no `<body>` tag, or no placeholder;
+- the response is a fragment (Live re-render, Turbo Frame or Stream), which
+  has the loader on its page already;
+- StimulusBundle is not installed;
+- it is turned off:
+
+```yaml
+# config/packages/ux_sdc.yaml
+ux_sdc:
+    stimulus:
+        attach_loader: false
+```
+
+Then attach it yourself, once, to `<body>`:
 
 ```twig
 <body {{ stimulus_controller(sdc_loader_controller) }}>
 ```
 
 Put it on `<body>` rather than an inner element: it has to connect before the
-Live Components it watches. It is only needed for Live Components, Turbo Frames
-and Turbo Streams; it depends on nothing but Stimulus, and does nothing without
-them. A fragment your own script fetches is for that script to handle, see
-[below](#the-x-sdc-assets-header).
+Live Components it watches. Attached twice — by hand and by the bundle, or on
+two elements — it still listens once.
 
 Symfony Flex enables the controller in `assets/controllers.json` when the bundle
 is installed. Without Flex, add it yourself:

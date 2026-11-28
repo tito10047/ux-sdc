@@ -33,6 +33,7 @@ use Tito10047\UX\Sdc\EventListener\AssetResponseListener;
 use Tito10047\UX\Sdc\EventListener\ComponentRenderListener;
 use Tito10047\UX\Sdc\EventListener\DevComponentRenderListener;
 use Tito10047\UX\Sdc\Response\PageAssetInjector;
+use Tito10047\UX\Sdc\SdcBundle;
 use Tito10047\UX\Sdc\Routing\ComponentRouteLoader;
 use Symfony\UX\Icons\IconFactory;
 use Symfony\UX\Icons\IconRegistryInterface;
@@ -95,6 +96,7 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             StimulusControllerPathsCompilerPass::ENABLED_PARAMETER,
             $this->isConfigEnabled($container, $config['stimulus']),
         );
+        $container->setParameter(StimulusControllerPathsCompilerPass::LOWERCASE_NAMES_PARAMETER, $config['stimulus']['lowercase_names']);
 
         $this->registerMetadataResolver($container, $config);
         $this->registerIcons($container, $config);
@@ -116,6 +118,13 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
         // replaced by the injector.
         foreach ([AssetExtension::class, AssetResponseListener::class, PageAssetInjector::class] as $id) {
             $container->getDefinition($id)->setArgument('$placeholder', $config['placeholder']);
+        }
+
+        // The loader is a controller of the bundle's package, registered by
+        // StimulusBundle; without it the attribute would name nothing.
+        if ($config['stimulus']['attach_loader'] && $this->hasStimulusBundle($container)) {
+            $container->getDefinition(PageAssetInjector::class)
+                ->setArgument('$loaderController', SdcBundle::STIMULUS_CONTROLLER);
         }
 
         if (null !== $config['csp_nonce_provider']) {
@@ -270,6 +279,18 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 $subdir,
             ])
             ->addTag('console.command', ['command' => 'ux:sdc:icons:import']);
+    }
+
+    private function hasStimulusBundle(ContainerBuilder $container): bool
+    {
+        if (!$container->hasParameter('kernel.bundles')) {
+            return false;
+        }
+
+        /** @var array<string, class-string> $bundles */
+        $bundles = $container->getParameter('kernel.bundles');
+
+        return \in_array('Symfony\UX\StimulusBundle\StimulusBundle', $bundles, true);
     }
 
     /**

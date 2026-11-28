@@ -16,7 +16,9 @@ use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\WebLink\EventListener\AddLinkHeaderListener;
+use Symfony\UX\StimulusBundle\StimulusBundle;
 use Tito10047\UX\Sdc\EventListener\AssetResponseListener;
+use Tito10047\UX\Sdc\SdcBundle;
 
 /**
  * The whole pipeline, through the kernel: a page renders a component, the
@@ -87,6 +89,47 @@ final class AssetResponseFunctionalTest extends FunctionalTestCase
         $this->assertIsInt($webLink, 'AddLinkHeaderListener is not registered on kernel.response.');
         $this->assertLessThan($webLink, $sdc);
         $this->assertGreaterThan(0, $dispatcher->getListenerPriority(KernelEvents::RESPONSE, [self::getContainer()->get(AssetResponseListener::class), 'onKernelResponse']));
+    }
+
+    /**
+     * Every page with the placeholder gets the loader on <body>, also one
+     * without components: a Live re-render or a Turbo Frame may bring them later.
+     */
+    public function testPageGetsTheLoaderControllerOnBody(): void
+    {
+        if (!class_exists(StimulusBundle::class)) {
+            self::markTestSkipped('symfony/stimulus-bundle is not installed.');
+        }
+
+        $client = self::createClient();
+        $client->request('GET', '/page/plain.html.twig');
+
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString('<body data-controller="'.SdcBundle::STIMULUS_CONTROLLER.'">', (string) $client->getResponse()->getContent());
+    }
+
+    public function testLoaderControllerIsNotAttachedWhenTurnedOff(): void
+    {
+        $client = self::createClient(['configs' => ['stimulus' => ['attach_loader' => false]]]);
+        $client->request('GET', '/page/plain.html.twig');
+
+        self::assertResponseIsSuccessful();
+        $html = (string) $client->getResponse()->getContent();
+        $this->assertStringContainsString('<body>', $html);
+        $this->assertStringNotContainsString(SdcBundle::STIMULUS_CONTROLLER, $html);
+    }
+
+    /**
+     * The loader controller is not attached to a fragment, which has no <body>
+     * of its own and whose page has the loader already.
+     */
+    public function testFragmentDoesNotGetTheLoaderController(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/page/plain.html.twig', server: ['HTTP_TURBO_FRAME' => 'frame']);
+
+        self::assertResponseIsSuccessful();
+        $this->assertStringNotContainsString(SdcBundle::STIMULUS_CONTROLLER, (string) $client->getResponse()->getContent());
     }
 
     private function assertComponentAssetsDelivered(string $html, ?string $linkHeader): void

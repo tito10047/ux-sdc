@@ -93,7 +93,8 @@ export default class extends Controller {
 
 The name is the class path relative to `component_namespace`, with `\` as `--`
 and `_` as `-`, case kept: `Alert/Alert.php` → `Alert--Alert`,
-`UI/Date_Picker/Date_Picker.php` → `UI--Date-Picker--Date-Picker`.
+`UI/Date_Picker/Date_Picker.php` → `UI--Date-Picker--Date-Picker` (lowercase
+with [`stimulus.lowercase_names`](#capital-letters-in-controller-names)).
 
 - No trait or interface is needed. A `controller` the component exposes itself
   (a public property, `#[ExposeInTemplate]`) is left alone.
@@ -108,9 +109,39 @@ and `_` as `-`, case kept: `Alert/Alert.php` → `Alert--Alert`,
 `stimulus.enabled: false` stops the bundle from adding `ux_components_dir` to the
 Stimulus controller paths.
 
+### Targets and actions on a nested component
+
+A component built from other components often makes one of them a target of its
+controller, or has it trigger an action. On an HTML element, the attribute can
+be written with `{{ controller }}` in its name:
+
+```twig
+<button data-{{ controller }}-target="resign">Resign</button>
+```
+
+On a component in the HTML-like syntax it cannot: an attribute name of
+`<twig:…>` is plain text, so `<twig:Button data-{{ controller }}-target="resign">`
+fails with *Expected attribute name when parsing the "<twig:Button" syntax*.
+Spread the Stimulus helpers instead, which build the same attributes:
+
+```twig
+{# Controls.html.twig #}
+<div {{ attributes.defaults(stimulus_controller(controller)) }}>
+    <twig:Button {{ ...stimulus_target(controller, 'resign') }} {{ ...stimulus_action(controller, 'arm') }}>
+        Resign
+    </twig:Button>
+</div>
+```
+
+`Button` gets them as attributes and renders them with `{{ attributes }}`:
+`<button data-Controls--Controls-target="resign" data-action="Controls--Controls#arm">`.
+`stimulus_target()` takes several targets separated by spaces, and
+`stimulus_action()` an event (`stimulus_action(controller, 'arm', 'mouseenter')`)
+and parameters, as on an HTML element.
+
 ### Capital letters in controller names
 
-StimulusBundle keeps the case of the file path, so a component controller is
+StimulusBundle keeps the case of the file path, so by default a component controller is
 registered as `UI--Calendar--Month`, while Stimulus expects lowercase
 identifiers: the browser lowercases attribute names, and Stimulus compares some
 of them with names it builds from the identifier as it is. With Stimulus 3.2:
@@ -150,14 +181,40 @@ export default class extends Controller {
 ```
 
 A controller that needs `…ValueChanged()` or outlets that change selector needs a
-lowercase name, which StimulusBundle only gives to a lowercase path: put it in
+lowercase name. Turn on `lowercase_names`:
+
+```yaml
+# config/packages/ux_sdc.yaml
+ux_sdc:
+    stimulus:
+        lowercase_names: true
+```
+
+The bundle then registers every controller of `ux_components_dir` under its name
+in lowercase — `UI/Calendar/Month_controller.js` as `ui--calendar--month` — and
+sets `{{ controller }}` (and `getController()` of the `Stimulus` trait) to the
+same name, so the two sides always match. Stimulus then calls `…ValueChanged()`,
+notices outlet changes, and names the outlet properties as usual:
+`uiCalendarMonthOutlet`, `hasUiCalendarMonthOutlet`.
+
+- It takes effect with StimulusBundle on AssetMapper, whose controllers map the
+  bundle renames; without it `{{ controller }}` keeps the case.
+- Only the controllers of `ux_components_dir` are renamed. Those of
+  `assets/controllers/` and of UX packages keep their names.
+- Names written by hand change too: an anonymous component's
+  `stimulus_controller('notice--notice')`, an outlet selector, a CSS selector
+  such as `[data-controller~="UI--Calendar--Month"]`.
+- Two files whose names differ only in case (`Alert/Alert_controller.js` and
+  `alert/alert_controller.js`) would get the same name; the controllers map
+  fails with an error naming both.
+- Run `cache:clear` after changing the option: AssetMapper keeps the compiled
+  controller loader (`@symfony/stimulus-bundle/controllers.js`) until one of the
+  controller files changes.
+
+Without the option, the alternative is to move the controller to
 `assets/controllers/` (`assets/controllers/ui/calendar/month_controller.js` is
-registered as `ui--calendar--month`, its outlet properties are
-`uiCalendarMonthOutlet` and `hasUiCalendarMonthOutlet`) and name it in the
-template, `stimulus_controller('ui/calendar/month')`, instead of using
-`{{ controller }}`. The bundle has no option to lowercase `{{ controller }}`:
-the name StimulusBundle registers is derived from the file path, and changing
-only one side would name a controller that does not exist.
+registered as `ui--calendar--month`) and name it in the template,
+`stimulus_controller('ui/calendar/month')`, instead of using `{{ controller }}`.
 
 ## Where components can live
 
