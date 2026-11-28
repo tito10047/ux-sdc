@@ -23,7 +23,9 @@ use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Config\FileLocator;
 use Tito10047\UX\Sdc\CompilerPass\AssetComponentCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\ComponentRoutesCompilerPass;
@@ -334,6 +336,7 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
     {
         $root = rtrim($uxComponentsDir, '/\\') . '/**/*.scss';
         $roots = [$root];
+        $rootPath = $this->sassRootPath($container, $root);
 
         $configured = false;
         foreach ($container->getExtensionConfig('symfonycasts_sass') as $config) {
@@ -342,9 +345,12 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             }
 
             $configured = true;
-            // sass-bundle rejects a root listed twice.
-            if (\in_array($root, (array) $config['root_sass'], true)) {
-                return;
+            // sass-bundle rejects a root listed twice, compared once the
+            // parameters are resolved; the application may write it either way.
+            foreach ((array) $config['root_sass'] as $listed) {
+                if (\is_string($listed) && $this->sassRootPath($container, $listed) === $rootPath) {
+                    return;
+                }
             }
         }
 
@@ -353,6 +359,27 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
         }
 
         $container->prependExtensionConfig('symfonycasts_sass', ['root_sass' => $roots]);
+    }
+
+    /**
+     * A Sass root as the path it stands for: parameters resolved, relative to
+     * the project directory, as sass-bundle resolves it, and canonical. A root
+     * naming a parameter not defined yet is taken as written.
+     */
+    private function sassRootPath(ContainerBuilder $container, string $root): string
+    {
+        $root = $container->resolveEnvPlaceholders($root, true);
+
+        try {
+            $resolved = $container->getParameterBag()->resolveValue($root);
+            if (\is_string($resolved)) {
+                $root = $resolved;
+            }
+        } catch (ParameterNotFoundException) {
+            // Defined later in the build; compared as written.
+        }
+
+        return Path::canonicalize($this->filesystemPath($container, $root));
     }
 
     /**

@@ -65,6 +65,27 @@ final class SdcExtensionSassTest extends TestCase
         $this->assertSame([['root_sass' => [self::COMPONENTS_DIR . '/**/*.scss']]], $container->getExtensionConfig('symfonycasts_sass'));
     }
 
+    /**
+     * The application may write the same root with a parameter, or as a path
+     * relative to the project directory.
+     */
+    public function testAddsNoRootTheApplicationListsAlreadyInAnotherForm(): void
+    {
+        $listed = [
+            '%kernel.project_dir%/tests/Integration/Fixtures/Sass/**/*.scss',
+            'tests/Integration/Fixtures/Sass/**/*.scss',
+            '%kernel.project_dir%/tests/Unit/../Integration/Fixtures/Sass/**/*.scss',
+        ];
+
+        foreach ($listed as $root) {
+            $container = $this->prepend([['root_sass' => [$root]]], ['ux_components_dir' => '%kernel.project_dir%/tests/Integration/Fixtures/Sass']);
+            $this->assertSame([['root_sass' => [$root]]], $container->getExtensionConfig('symfonycasts_sass'), $root);
+
+            $container = $this->prepend([['root_sass' => [$root]]]);
+            $this->assertSame([['root_sass' => [$root]]], $container->getExtensionConfig('symfonycasts_sass'), $root . ', components dir written as an absolute path');
+        }
+    }
+
     public function testKeepsThePartialsOutOfTheAssetMap(): void
     {
         $patterns = $this->excludedPatterns($this->prepend([]));
@@ -115,7 +136,7 @@ final class SdcExtensionSassTest extends TestCase
         foreach ($sassConfigs as $config) {
             $container->loadFromExtension('symfonycasts_sass', $config);
         }
-        $container->loadFromExtension('ux_sdc', ['ux_components_dir' => self::COMPONENTS_DIR] + $sdcConfig);
+        $container->loadFromExtension('ux_sdc', $sdcConfig + ['ux_components_dir' => self::COMPONENTS_DIR]);
 
         (new SdcExtension())->prepend($container);
 

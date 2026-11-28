@@ -242,9 +242,11 @@ The bundle then
 
 - adds `<ux_components_dir>/**/*.scss` to `symfonycasts_sass.root_sass`, next to
   the application's own roots. An application that sets no `root_sass` keeps
-  sass-bundle's default (`assets/styles/app.scss`) as well;
+  sass-bundle's default (`assets/styles/app.scss`) as well. One that lists the
+  component directory already, in any form, keeps its own entry;
 - keeps the partials of `ux_components_dir` (`_*.scss`, the files `@use` pulls in)
-  out of the asset map, so `asset-map:compile` does not publish them;
+  out of the asset map, so `asset-map:compile` does not publish them. The pattern
+  also matches every `.scss` under a folder whose name starts with `_`;
 - loads `Alert.scss` by its logical path. sass-bundle serves it, compiled, under a
   `.css` public path: the page gets `<link rel="stylesheet" href="/assets/Alert/Alert-3f2a….css">`.
 
