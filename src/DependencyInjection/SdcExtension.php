@@ -15,6 +15,7 @@ use Nelmio\SecurityBundle\NelmioSecurityBundle;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Resource\FileExistenceResource;
+use Symfony\Component\Config\Resource\FileResource;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -27,7 +28,9 @@ use Tito10047\UX\Sdc\CompilerPass\AssetComponentCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\ComponentRoutesCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\StimulusControllerPathsCompilerPass;
 use Tito10047\UX\Sdc\Csp\NelmioNonceProvider;
+use Tito10047\UX\Sdc\Debug\ComponentIconInspector;
 use Tito10047\UX\Sdc\Debug\ComponentInspector;
+use Tito10047\UX\Sdc\Debug\SetupInspector;
 use Tito10047\UX\Sdc\ImportMap\ComponentImportMapEntries;
 use Tito10047\UX\Sdc\EventListener\AssetResponseListener;
 use Tito10047\UX\Sdc\EventListener\ComponentRenderListener;
@@ -132,11 +135,19 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 ->setArgument('$nonceProvider', new Reference($config['csp_nonce_provider']));
         }
 
-        $namespace = isset($config['component_namespace']) ? self::normalizeNamespace((string) $config['component_namespace']) : null;
+        $uxComponentsDir = $container->resolveEnvPlaceholders($config['ux_components_dir'], true);
+
+        [$namespace, $namespaceSource, $composerNamespaces] = $this->componentNamespace($container, $config['component_namespace'] ?? null, $uxComponentsDir);
         $container->setParameter('ux_sdc.component_namespace', $namespace);
         $container->setParameter('ux_sdc.maker.css_layer', $config['maker']['css_layer']);
 
-        $uxComponentsDir = $container->resolveEnvPlaceholders($config['ux_components_dir'], true);
+        if ($container->hasDefinition(SetupInspector::class)) {
+            $container->getDefinition(SetupInspector::class)
+                ->setArgument('$componentNamespaceSource', $namespaceSource)
+                ->setArgument('$composerNamespaces', $composerNamespaces)
+                ->setArgument('$placeholder', $config['placeholder'])
+                ->setArgument('$stimulusEnabled', $this->isConfigEnabled($container, $config['stimulus']));
+        }
 
         if (null !== $namespace) {
             // Not created yet: prepend() makes the container track the
@@ -212,8 +223,8 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             'asset_mapper' => $assetMapper,
         ]);
 
-        if (isset($config['component_namespace'])) {
-            $namespace = self::normalizeNamespace((string) $config['component_namespace']);
+        [$namespace] = $this->componentNamespace($container, $config['component_namespace'] ?? null, $uxComponentsDir);
+        if (null !== $namespace) {
             $container->prependExtensionConfig('twig_component', [
                 'defaults' => [
                     $namespace => [
@@ -270,6 +281,17 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
 
         $container->register('ux_sdc.icons.finder', ComponentIconFinder::class)
             ->setArguments([$componentsDir, $subdir]);
+
+        // For debug:sdc. Without the ux-icons bundle, ComponentIconsCompilerPass
+        // removes the node visitor, and the inspector reports no icons.
+        $container->register('ux_sdc.debug.icon_inspector', ComponentIconInspector::class)
+            ->setArguments([
+                new Reference('twig'),
+                $componentsDir,
+                $subdir,
+                new Reference('ux_sdc.icons.node_visitor', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                ($config['icons']['fallback_to_global'] ?? true) ? new Reference('.ux_icons.local_svg_icon_registry', ContainerBuilder::NULL_ON_INVALID_REFERENCE) : null,
+            ]);
 
         $container->register('ux_sdc.icons.command.import', ImportComponentIconCommand::class)
             ->setArguments([
@@ -484,6 +506,42 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 '$classesWithExplicitTemplate' => [],
             ])
             ->addTag('monolog.logger', ['channel' => 'ux_sdc']);
+    }
+
+    /**
+     * The configured `component_namespace`, or else the one the PSR-4
+     * autoloading of the project's composer.json maps to the component
+     * directory (see ComposerComponentNamespace). The container tracks
+     * composer.json, so that a mapping added or changed later is seen.
+     *
+     * @return array{string|null, 'config'|'composer.json'|null, list<string>} the namespace, where it comes from ('config' also for false, which turns it off), and the namespaces composer.json maps to the directory
+     */
+    private function componentNamespace(ContainerBuilder $container, mixed $configured, string $uxComponentsDir): array
+    {
+        // Opts out of both: the application registers its components itself.
+        if (false === $configured) {
+            return [null, 'config', []];
+        }
+
+        if (null !== $configured && '' !== $configured) {
+            return [self::normalizeNamespace((string) $configured), 'config', []];
+        }
+
+        if (!$container->hasParameter('kernel.project_dir')) {
+            return [null, null, []];
+        }
+
+        $projectDir = $container->resolveEnvPlaceholders($container->getParameter('kernel.project_dir'), true);
+        if (!\is_string($projectDir)) {
+            return [null, null, []];
+        }
+
+        $composer = ComposerComponentNamespace::find($projectDir, $this->filesystemPath($container, $uxComponentsDir));
+        $container->addResource(is_file($composer->file) ? new FileResource($composer->file) : new FileExistenceResource($composer->file));
+
+        return null === $composer->namespace
+            ? [null, null, $composer->candidates]
+            : [$composer->namespace, 'composer.json', $composer->candidates];
     }
 
     /**

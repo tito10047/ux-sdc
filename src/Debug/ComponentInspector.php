@@ -76,6 +76,7 @@ final class ComponentInspector
      * @param ComponentTemplateFinderInterface $templateFinder              finds the template of an anonymous component the way Twig Components does
      * @param array<string, list<string>>      $anonymousTemplates          template of an anonymous component => the names it may be rendered as
      * @param array<string, string>            $componentRenderers          lowercased component name => class of the service Twig Components renders it with, without a template
+     * @param ComponentIconInspector|null      $iconInspector               absent without symfony/ux-icons
      */
     public function __construct(
         private readonly ComponentFactory $componentFactory,
@@ -92,6 +93,7 @@ final class ComponentInspector
         private readonly ComponentTemplateFinderInterface $templateFinder,
         private readonly array $anonymousTemplates,
         private readonly array $componentRenderers,
+        private readonly ?ComponentIconInspector $iconInspector = null,
     ) {
         $this->classesWithExplicitTemplate = array_fill_keys($classesWithExplicitTemplate, true);
     }
@@ -162,6 +164,8 @@ final class ComponentInspector
 
         $stimulusController = $this->describeStimulusController($component, $templateFound ? $template : null, $problems);
 
+        $icons = $templateFound ? $this->iconInspector?->inspect($template, $problems) : null;
+
         return new ComponentReport(
             $component->getName(),
             $class,
@@ -172,6 +176,7 @@ final class ComponentInspector
             $stimulusController,
             $this->findRoutes($class),
             $problems,
+            $icons,
         );
     }
 
@@ -196,6 +201,8 @@ final class ComponentInspector
         // there is no name of the bundle's to check it against.
         $used = $this->templateUsesController($template, $problems);
 
+        $icons = $this->iconInspector?->inspect($template, $problems);
+
         return new ComponentReport(
             $name,
             null,
@@ -207,6 +214,7 @@ final class ComponentInspector
             ['name' => null, 'set_by_component' => false, 'used' => $used, 'registered' => null],
             [],
             $problems,
+            $icons,
         );
     }
 

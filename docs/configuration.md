@@ -4,8 +4,9 @@
 
 The `ux_sdc` options with their defaults, as
 `php bin/console config:dump-reference ux_sdc` prints them. Copied as is, this
-registers no components: `component_namespace` has to be set, as in
-[Installation](installation.md).
+registers the components only when composer.json maps a namespace to
+`src_component/` (see [`component_namespace`](#component_namespace)).
+[Installation](installation.md) has the whole setup.
 
 ```yaml
 ux_sdc:
@@ -13,7 +14,7 @@ ux_sdc:
     # Root directory of the components: each component class sits in it next to its template, CSS and JS. Registered as a Twig path and as an AssetMapper path.
     ux_components_dir:    '%kernel.project_dir%/src_component'
 
-    # PHP namespace mapped to ux_components_dir (PSR-4), e.g. "App\Component". When set, the classes in that directory are registered as autowired and autoconfigured services, and Stimulus controller names are derived relative to it. Null registers nothing: the application registers its components itself.
+    # PHP namespace mapped to ux_components_dir (PSR-4), e.g. "App\Component". When set, the classes in that directory are registered as autowired and autoconfigured services, and Stimulus controller names are derived relative to it. Null derives it from the PSR-4 "autoload" mapping of the project's composer.json that points to ux_components_dir (or to a directory containing it); when there is none, nothing is registered. False registers nothing and derives nothing: the application registers its components itself.
     component_namespace:  null
 
     # Integration with StimulusBundle. Accepts false as a shorthand for "enabled: false".
@@ -80,6 +81,41 @@ ux_sdc:
 
 `ux_components_dir` and `component_namespace` must describe the same Composer
 PSR-4 mapping (see [Installation](installation.md#without-the-recipe)).
+
+## `component_namespace`
+
+Composer already knows which namespace the component directory holds, so
+`component_namespace` can be left out: the bundle then reads the `autoload.psr-4`
+section of the project's `composer.json` (in `%kernel.project_dir%`) and takes the
+namespace mapped to `ux_components_dir`:
+
+```json
+{
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/",
+            "App\\Component\\": "src_component/"
+        }
+    }
+}
+```
+
+gives `App\Component\` for the default `src_component/`. Trailing slashes, `./`,
+an array of directories for one namespace and an absolute `ux_components_dir` are
+all understood. Without a mapping of the directory itself, the deepest mapping of
+a directory that contains it is used: `"App\\": "src/"` gives `App\Component\` for
+`ux_components_dir: '%kernel.project_dir%/src/Component'`. Nothing is derived
+when several namespaces are mapped to the directory (set the option to one of
+them), from `autoload-dev` (it is not there once the application is installed
+without its dev dependencies), or from the empty fallback prefix `""`.
+
+The container tracks `composer.json`: in debug, a mapping added or changed later
+is picked up on the next request. `debug:sdc` shows the namespace and whether it
+was configured or derived (see [Diagnostics](diagnostics.md#the-setup)).
+
+A configured `component_namespace` always wins. `component_namespace: false`
+turns both the derivation and the registration off, for an application that
+registers its components itself.
 
 ## `metadata_cache`
 

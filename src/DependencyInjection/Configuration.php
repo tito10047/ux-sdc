@@ -35,7 +35,7 @@ final class Configuration implements ConfigurationInterface
                 ->end()
                 ->scalarNode('component_namespace')
                     ->defaultNull()
-                    ->info('PHP namespace mapped to ux_components_dir (PSR-4), e.g. "App\\Component". When set, the classes in that directory are registered as autowired and autoconfigured services, and Stimulus controller names are derived relative to it. Null registers nothing: the application registers its components itself.')
+                    ->info('PHP namespace mapped to ux_components_dir (PSR-4), e.g. "App\\Component". When set, the classes in that directory are registered as autowired and autoconfigured services, and Stimulus controller names are derived relative to it. Null derives it from the PSR-4 "autoload" mapping of the project\'s composer.json that points to ux_components_dir (or to a directory containing it); when there is none, nothing is registered. False registers nothing and derives nothing: the application registers its components itself.')
                 ->end()
                 ->append($this->stimulusNode())
                 ->append($this->routingNode())

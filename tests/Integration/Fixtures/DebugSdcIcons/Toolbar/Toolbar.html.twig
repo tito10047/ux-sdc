@@ -1,0 +1,8 @@
+{# Each kind of icon debug:sdc tells apart. #}
+<div class="toolbar">
+    {{ ux_icon('undo') }}
+    <twig:ux:icon name="star" />
+    {{ ux_icon('nope') }}
+    {{ ux_icon('mdi:home') }}
+    {{ ux_icon(icon|default('undo')) }}
+</div>

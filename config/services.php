@@ -27,6 +27,7 @@ use Tito10047\UX\Sdc\Routing\ComponentRouteLoader;
 use Tito10047\UX\Sdc\Command\DebugSdcCommand;
 use Tito10047\UX\Sdc\DataCollector\RequestTrace;
 use Tito10047\UX\Sdc\Debug\ComponentInspector;
+use Tito10047\UX\Sdc\Debug\SetupInspector;
 use Tito10047\UX\Sdc\ImportMap\ComponentImportMapEntries;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\abstract_arg;
@@ -239,10 +240,26 @@ return static function (ContainerConfigurator $container): void {
                 service('ux.twig_component.component_template_finder'),
                 abstract_arg('the templates of anonymous components, set by AssetComponentCompilerPass'),
                 abstract_arg('the services rendering a component without a template, set by AssetComponentCompilerPass'),
+                // Registered by SdcExtension with symfony/ux-icons installed.
+                service('ux_sdc.debug.icon_inspector')->nullOnInvalid(),
+            ]);
+
+        $services->set(SetupInspector::class)
+            ->args([
+                '%ux_sdc.component_namespace%',
+                abstract_arg('where ux_sdc.component_namespace comes from, set by SdcExtension'),
+                abstract_arg('the namespaces composer.json maps to ux_components_dir, set by SdcExtension'),
+                '%ux_sdc.ux_components_dir%',
+                '%kernel.project_dir%',
+                service('twig'),
+                service('twig.loader.native_filesystem')->nullOnInvalid(),
+                abstract_arg('the placeholder render_component_assets() prints, set by SdcExtension'),
+                service('stimulus.asset_mapper.controllers_map_generator')->nullOnInvalid(),
+                abstract_arg('whether ux_sdc.stimulus is on, set by SdcExtension'),
             ]);
 
         $services->set(DebugSdcCommand::class)
-            ->args([service(ComponentInspector::class)])
+            ->args([service(ComponentInspector::class), service(SetupInspector::class)])
             ->tag('console.command');
     }
 
