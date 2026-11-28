@@ -46,6 +46,22 @@ class ComponentIconNameTest extends TestCase
         $this->assertNull(ComponentIconName::forDirectory('/app/src_component', '/app/src_component/Ölert', 'arrow'));
     }
 
+    public function testPrefixForDirectory(): void
+    {
+        $this->assertSame('sdc:form:text-input', ComponentIconName::prefixForDirectory('/app/src_component', '/app/src_component/Form/TextInput'));
+        $this->assertSame('sdc', ComponentIconName::prefixForDirectory('/app/src_component/', '/app/src_component'));
+        $this->assertNull(ComponentIconName::prefixForDirectory('/app/src_component', '/app/templates'));
+        $this->assertNull(ComponentIconName::prefixForDirectory('/app/src_component', '/app/src_component/Ölert'));
+    }
+
+    public function testIsValidIcon(): void
+    {
+        $this->assertTrue(ComponentIconName::isValidIcon('arrow-right2'));
+        $this->assertFalse(ComponentIconName::isValidIcon('Arrow'));
+        $this->assertFalse(ComponentIconName::isValidIcon('mdi:home'));
+        $this->assertFalse(ComponentIconName::isValidIcon('arrow--right'));
+    }
+
     public function testParse(): void
     {
         $this->assertSame([['form', 'text-input'], 'arrow'], ComponentIconName::parse('sdc:form:text-input:arrow'));

@@ -13,7 +13,11 @@ namespace Tito10047\UX\Sdc\CompilerPass;
 
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\UX\Icons\IconFinderInterface;
+use Tito10047\UX\Sdc\Icons\ComponentIcons;
+use Tito10047\UX\Sdc\Icons\Twig\DisabledComponentIconExtension;
+use Tito10047\UX\Sdc\Icons\UncachedComponentIconRegistry;
 
 /**
  * Finishes the component icon services once the ux-icons bundle is known.
@@ -23,7 +27,7 @@ final class ComponentIconsCompilerPass implements CompilerPassInterface
     private const SERVICES = [
         'ux_sdc.icons.registry',
         'ux_sdc.icons.node_visitor',
-        'ux_sdc.icons.twig_extension',
+        'ux_sdc.icons.names',
         'ux_sdc.icons.finder',
         'ux_sdc.icons.command.import',
     ];
@@ -39,6 +43,11 @@ final class ComponentIconsCompilerPass implements CompilerPassInterface
             foreach (self::SERVICES as $id) {
                 $container->removeDefinition($id);
             }
+            $container->removeAlias(ComponentIcons::class);
+            // sdc_icon() stays, returning the name as it is
+            $container->getDefinition('ux_sdc.icons.twig_extension')
+                ->setClass(DisabledComponentIconExtension::class)
+                ->setArguments([]);
 
             return;
         }
@@ -57,6 +66,19 @@ final class ComponentIconsCompilerPass implements CompilerPassInterface
             }
         }
         $container->getDefinition('ux_sdc.icons.node_visitor')->replaceArgument(1, $aliases);
+        $container->getDefinition('ux_sdc.icons.names')->replaceArgument(1, $aliases);
+
+        // ux-icons caches an icon without ever looking at its file again: in
+        // debug mode, the renderer gets component icons straight from their files.
+        if ($container->getParameter('kernel.debug') && $container->hasDefinition('.ux_icons.icon_renderer')) {
+            $renderer = $container->getDefinition('.ux_icons.icon_renderer');
+            $registry = $renderer->getArguments()[0] ?? null;
+            if ($registry instanceof Reference) {
+                $container->register('ux_sdc.icons.uncached_registry', UncachedComponentIconRegistry::class)
+                    ->setArguments([$registry, new Reference('ux_sdc.icons.registry')]);
+                $renderer->replaceArgument(0, new Reference('ux_sdc.icons.uncached_registry'));
+            }
+        }
 
         // ux-icons 3 collects the icons to warm from every "ux_icons.finder"
         if (interface_exists(IconFinderInterface::class)) {

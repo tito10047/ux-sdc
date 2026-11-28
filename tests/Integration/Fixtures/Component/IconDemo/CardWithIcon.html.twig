@@ -6,4 +6,15 @@
     <span data-testid="prefixed">{{ ux_icon('mdi:home') }}</span>
     <span data-testid="alias">{{ ux_icon('go') }}</span>
     <span data-testid="dynamic">{{ ux_icon(dynamic) }}</span>
+    <span data-testid="sdc-icon">{{ sdc_icon('arrow') }}</span>
+    <span data-testid="sdc-icon-dynamic">{{ sdc_icon(dynamic) }}</span>
+    <span data-testid="sdc-icon-prefixed">{{ sdc_icon('mdi:home') }}</span>
+    <span data-testid="sdc-icon-alias">{{ sdc_icon('go') }}</span>
+    <twig:IconButton testid="prop-sdc-icon" :icon="sdc_icon('arrow')" />
+    <twig:IconButton testid="prop-sdc-icon-dynamic" :icon="sdc_icon(dynamic)" />
+    <twig:IconButton testid="prop-sdc-icon-fallback" :icon="sdc_icon('star')" />
+    <twig:IconButton testid="prop-literal" icon="arrow" />
+    <twig:IconButton testid="prop-literal-block" icon="arrow">content</twig:IconButton>
+    <twig:IconButton testid="prop-literal-global" icon="star" />
+    <twig:IconButton testid="prop-literal-prefixed" icon="mdi:home" />
 </div>
