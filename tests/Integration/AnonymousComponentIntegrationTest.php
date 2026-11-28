@@ -122,12 +122,39 @@ final class AnonymousComponentIntegrationTest extends FunctionalTestCase
     }
 
     /**
+     * A template whose file name starts with `_` is a partial of the
+     * component next to it (here the Turbo Stream of the Notice), not an
+     * anonymous component: not found at runtime, not in the build-time cache,
+     * its CSS not loaded — and still rendered with include(), the components
+     * it renders getting their assets.
+     */
+    #[DataProvider('metadataCache')]
+    public function testAPartialIsNoAnonymousComponent(bool $metadataCache): void
+    {
+        $html = $this->requestPage(['metadata_cache' => $metadataCache], '/page/partial.html.twig');
+
+        $this->assertStringContainsString('<turbo-stream action="append" target="notices"><template><div class="notice"><i class="icon"></i>Streamed</div>', $html);
+        $this->assertSame([
+            $this->publicPath('Anonymous/Notice/Notice.css'),
+            $this->publicPath('Anonymous/Icon/Icon.css'),
+        ], $this->linkedStylesheets($html));
+
+        $finder = self::getContainer()->get('ux.twig_component.component_template_finder');
+        $this->assertInstanceOf(ComponentTemplateFinderInterface::class, $finder);
+        $this->assertNull($finder->findAnonymousComponentTemplate('Anonymous:Notice:_stream'));
+
+        $registry = self::getContainer()->get(SdcMetadataRegistry::class);
+        $this->assertInstanceOf(SdcMetadataRegistry::class, $registry);
+        $this->assertTrue($registry->getAnonymousComponentMetadata('Anonymous/Notice/_stream.html.twig')->isEmpty());
+    }
+
+    /**
      * @param array<string, mixed> $configs
      */
-    private function requestPage(array $configs): string
+    private function requestPage(array $configs, string $page = self::PAGE): string
     {
         $client = self::createClient(['configs' => $configs]);
-        $client->request('GET', self::PAGE);
+        $client->request('GET', $page);
 
         self::assertResponseIsSuccessful();
 

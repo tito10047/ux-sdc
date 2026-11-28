@@ -261,7 +261,9 @@ New options, all with defaults that need no change: `metadata_cache`,
   with the page's CSP nonce, and warns in the console about a version it does not
   know.
 - **What to do:** if you copied `sdc_loader_controller.js` into your application,
-  use the one the bundle ships (`{{ stimulus_controller(sdc_loader_controller) }}`).
+  use the one the bundle ships, which the bundle now attaches to `<body>` by
+  itself (see [The loader controller](docs/live-and-turbo.md#the-loader-controller));
+  a `{{ stimulus_controller(sdc_loader_controller) }}` already on the page is kept.
   Code or tests that read the old headers read
   `json_decode($response->headers->get('X-SDC-Assets'), true)['assets']` instead.
 

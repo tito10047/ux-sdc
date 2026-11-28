@@ -19,9 +19,18 @@ use Symfony\Contracts\Service\ResetInterface;
  * asset added here with an empty type gets the one its path tells when the
  * response is built, and one of no known type is not loaded.
  *
- * @phpstan-type SdcAsset array{path: string, type: string, priority: int, attributes: array<string, mixed>}
+ * The registry collects the assets of the response being built: every
+ * component rendered while the request is handled adds its own, whatever the
+ * markup ends up in. A component rendered into something else — an e-mail, a
+ * PDF, a string a service keeps — is rendered within isolate(), so that the
+ * page does not load its assets. Symfony Mailer's body renderer is isolated
+ * already.
  *
- * @internal Components declare their assets with #[Asset] and #[AsSdcComponent].
+ * Only isolate() is part of the public API, through the service of this
+ * class's name; components declare their assets with #[Asset] and
+ * #[AsSdcComponent].
+ *
+ * @phpstan-type SdcAsset array{path: string, type: string, priority: int, attributes: array<string, mixed>}
  */
 final class AssetRegistry implements ResetInterface
 {
@@ -31,7 +40,38 @@ final class AssetRegistry implements ResetInterface
     private array $assets = [];
 
     /**
+     * Runs the callback with a registry of its own: the assets of the
+     * components it renders are dropped when it returns, or throws, and those
+     * registered before it are kept, as they were.
+     *
+     * ```php
+     * $html = $assetRegistry->isolate(fn (): string => $twig->render('invoice/pdf.html.twig', $context));
+     * ```
+     *
+     * Calls nest; each one drops only what was registered within it.
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T what the callback returns
+     */
+    public function isolate(callable $callback): mixed
+    {
+        $outer = $this->assets;
+        $this->assets = [];
+
+        try {
+            return $callback();
+        } finally {
+            $this->assets = $outer;
+        }
+    }
+
+    /**
      * @param array<string, mixed> $attributes
+     *
+     * @internal
      */
     public function addAsset(string $path, string $type, int $priority = 0, array $attributes = []): void
     {
@@ -55,6 +95,8 @@ final class AssetRegistry implements ResetInterface
 
     /**
      * @return list<SdcAsset>
+     *
+     * @internal
      */
     public function getSortedAssets(): array
     {
@@ -67,6 +109,9 @@ final class AssetRegistry implements ResetInterface
         return $sorted;
     }
 
+    /**
+     * @internal
+     */
     public function clear(): void
     {
         $this->assets = [];

@@ -29,6 +29,7 @@ class ConfigurationTest extends TestCase
         $this->assertEquals('%kernel.project_dir%/src_component', $config['ux_components_dir']);
         $this->assertNull($config['component_namespace']);
         $this->assertTrue($config['stimulus']['enabled']);
+        $this->assertTrue($config['stimulus']['attach_loader']);
         $this->assertTrue($config['routing']['enabled']);
         $this->assertTrue($config['auto_discovery']);
         $this->assertSame('auto', $config['metadata_cache']);
@@ -46,6 +47,7 @@ class ConfigurationTest extends TestCase
             'component_namespace' => 'My\\Custom\\Namespace\\',
             'stimulus' => [
                 'enabled' => false,
+                'attach_loader' => false,
             ],
             'routing' => false,
         ]]);
@@ -53,6 +55,7 @@ class ConfigurationTest extends TestCase
         $this->assertEquals('%kernel.project_dir%/custom_dir', $config['ux_components_dir']);
         $this->assertEquals('My\\Custom\\Namespace\\', $config['component_namespace']);
         $this->assertFalse($config['stimulus']['enabled']);
+        $this->assertFalse($config['stimulus']['attach_loader']);
         $this->assertFalse($config['routing']['enabled']);
     }
 

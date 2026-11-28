@@ -28,6 +28,43 @@ A response the browser inserts only a part of — a Live Component re-render, a
 Turbo Frame or Stream, a partial — gets the
 [`X-SDC-Assets` header](live-and-turbo.md#the-x-sdc-assets-header) instead.
 
+### Components rendered outside the page
+
+The assets are those of every component rendered while the request is handled,
+whatever the markup ends up in. A component rendered into an e-mail, a PDF or a
+string a service keeps would add its stylesheet to the page the request responds
+with. Render it within `AssetRegistry::isolate()`: what the components register
+in the callback is dropped when it returns (or throws), the assets registered
+before it are kept.
+
+```php
+use Tito10047\UX\Sdc\Service\AssetRegistry;
+
+final class InvoicePdf
+{
+    public function __construct(private Environment $twig, private AssetRegistry $assetRegistry)
+    {
+    }
+
+    public function render(Invoice $invoice): string
+    {
+        $html = $this->assetRegistry->isolate(
+            fn (): string => $this->twig->render('invoice/pdf.html.twig', ['invoice' => $invoice]),
+        );
+
+        return $this->pdf->fromHtml($html);
+    }
+}
+```
+
+`isolate()` returns what the callback returns, and calls nest. It works the same
+in a controller: `$assetRegistry->isolate(fn () => $this->renderView(…))`.
+
+An e-mail of Symfony Mailer needs nothing: the bundle renders the body of a
+`TemplatedEmail` within `isolate()` — whether it is sent within the request or by
+a Messenger worker. A component that has to style an e-mail does it inline; its
+`.css` is not linked from the message either.
+
 ## Declaring assets
 
 ### `#[AsSdcComponent]`
@@ -64,8 +101,48 @@ final class Chart {}
 | `priority` | Higher comes first in `<head>`. Default `0`. |
 | `attributes` | Extra HTML attributes for the tag. `true` renders a bare attribute, `false` and `null` leave it out. They override the ones the bundle sets: `'type' => false` loads a classic script (see below), `'nonce' => false` leaves the [CSP nonce](#content-security-policy-nonces) out, `'data-turbo-track' => false` the [Turbo mark](live-and-turbo.md#turbo) of a stylesheet, `'crossorigin' => false` the `crossorigin` of a [font preload](#fonts-and-images). |
 
+| `component` | Instead of a path: the class or the name of another component, whose assets are loaded with this one — see [Assets of components inserted later](#assets-of-components-inserted-later). It takes none of the other arguments. |
+
 `#[Asset]` is for files that are *not* discovered. It does not switch discovery on
 or off; `auto_discovery` does.
+
+### Assets of components inserted later
+
+A component that reaches the page without a response of its own — an item a
+Turbo Stream over SSE or Mercure appends, a modal a Live action opens for the
+first time, markup a `fetch()` inserts — gets no assets: the stream carries no
+[`X-SDC-Assets` header](live-and-turbo.md#the-x-sdc-assets-header). The component
+that is on the page can bring them, by naming the component with `component`:
+
+```php
+use Tito10047\UX\Sdc\Attribute\Asset;
+
+#[AsSdcComponent]
+#[Asset(component: FeedItem::class)]
+#[Asset(component: 'Page:Leaderboard:Feed:Modal')] // by name, an anonymous component too
+final class Feed {}
+```
+
+A page that renders the Feed then loads every asset of `FeedItem` as well: the
+files next to it, its `#[AsSdcComponent]` and `#[Asset]` ones, with their types,
+priorities and attributes, and those of the components it names in turn. Moving or
+renaming `FeedItem` needs no change here, as a path would.
+
+- The component is named by its class, or by its name as `<twig:…>` takes it; a
+  name a class is registered under wins over an anonymous component of the same
+  name.
+- An asset is loaded once, whichever component asks for it, with the highest
+  priority asked for.
+- Components may name each other (a list and its item, a modal and its opener);
+  each is followed once.
+- Only assets come along: the component named is not rendered, and its template
+  and Stimulus controller play no part. A controller of StimulusBundle is loaded by
+  the `data-controller` that the inserted markup brings.
+- A component no class or name stands for is reported by
+  [`debug:sdc`](diagnostics.md) and, in debug, logged; the page renders without
+  its assets.
+- With `metadata_cache: true` the list is resolved when the container is built,
+  with the rest of the metadata.
 
 ## Scripts are ES modules
 

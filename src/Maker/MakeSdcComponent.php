@@ -18,6 +18,7 @@ use Symfony\Bundle\MakerBundle\Generator;
 use Symfony\Bundle\MakerBundle\InputConfiguration;
 use Symfony\Bundle\MakerBundle\Maker\AbstractMaker;
 use Symfony\Bundle\MakerBundle\Str;
+use Symfony\Bundle\MakerBundle\Validator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -72,10 +73,17 @@ final class MakeSdcComponent extends AbstractMaker
     private const ROUTE_IMPORT_DISPLAY = 'config/' . self::ROUTE_IMPORT;
 
     /**
+     * A cascade layer name: CSS identifiers, separated by dots for a sublayer
+     * (components.ui).
+     */
+    private const CSS_LAYER_PATTERN = '/^(?:--|-?[_a-zA-Z\x80-\xff])[-_a-zA-Z0-9\x80-\xff]*(?:\.(?:--|-?[_a-zA-Z\x80-\xff])[-_a-zA-Z0-9\x80-\xff]*)*$/';
+
+    /**
      * @param \Closure(): Environment $twig
      * @param bool                    $routing        "ux_sdc.routing.enabled": whether the bundle loads the routes of the component directory
      * @param bool                    $stimulusBundle whether StimulusBundle is installed: the template of a component with a Stimulus controller calls its stimulus_controller()
      * @param string|null             $configDir      the configuration directory of the application, where the Flex recipe of the bundle adds the route import; null to not look for it
+     * @param string|null             $cssLayer       "ux_sdc.maker.css_layer": the cascade layer of the generated stylesheet, unless --css-layer is given; null for none
      */
     public function __construct(
         private string $uxComponentsDir,
@@ -84,6 +92,7 @@ final class MakeSdcComponent extends AbstractMaker
         private bool $routing = true,
         private bool $stimulusBundle = true,
         private ?string $configDir = null,
+        private ?string $cssLayer = null,
     ) {
     }
 
@@ -105,6 +114,7 @@ final class MakeSdcComponent extends AbstractMaker
             ->addOption('action', null, InputOption::VALUE_NONE, 'Whether to generate an action class and template')
             ->addOption('route-path', null, InputOption::VALUE_REQUIRED, 'Path of the action route (implies --action; default: derived from the name)')
             ->addOption('layout', null, InputOption::VALUE_REQUIRED, 'Template the action template extends (implies --action; default: layout.html.twig, else base.html.twig)')
+            ->addOption('css-layer', null, InputOption::VALUE_REQUIRED, 'Cascade layer to wrap the stylesheet\'s rule in, e.g. <comment>components</comment>; empty for none (default: "ux_sdc.maker.css_layer")')
             ->setHelp(
                 <<<EOF
 The <info>make:sdc-component</info> command generates a new Single Directory Component (SDC).
@@ -129,9 +139,29 @@ Its template extends <comment>layout.html.twig</comment> if Twig finds one, else
 <comment>base.html.twig</comment>, and fills the <comment>content</comment> block if that template has one, else <comment>body</comment>.
 Choose another with <info>--layout</info>, and another path with <info>--route-path</info>:
 <info>php bin/console make:sdc-component Page:Homepage --route-path=/ --layout=admin.html.twig</info>
+
+The stylesheet's rule is not in a cascade layer, unless <info>--css-layer</info> or
+<comment>ux_sdc.maker.css_layer</comment> names one:
+<info>php bin/console make:sdc-component UI:Alert --css-layer=components</info>
 EOF
             )
         ;
+
+        // Asked for by interact(), which checks it.
+        $inputConfig->setArgumentAsNonInteractive('name');
+    }
+
+    public function interact(InputInterface $input, ConsoleStyle $io, Command $command): void
+    {
+        if ($input->getArgument('name')) {
+            return;
+        }
+
+        $input->setArgument('name', $io->ask('The name of the component (e.g. Alert or UI:Alert)', null, function (?string $name): string {
+            $this->parseName(Validator::notBlank($name));
+
+            return (string) $name;
+        }));
     }
 
     public function generate(InputInterface $input, ConsoleStyle $io, Generator $generator): void
@@ -141,9 +171,16 @@ EOF
         }
 
         $name = $input->getArgument('name');
-        if (!$name) {
-            $name = $io->ask('The name of the component (e.g. Alert or UI:Alert)', null);
+        if (!\is_string($name) || '' === $name) {
+            throw new RuntimeCommandException('The "name" argument is required in non-interactive mode.');
         }
+
+        // Before anything is generated: a class name PHP cannot parse would
+        // break every command of the application, as every class in the
+        // component directory is a service. Asked for, the name is checked by interact().
+        [$parts, $componentName] = $this->parseName($name);
+
+        $cssLayer = $this->resolveCssLayer($input->getOption('css-layer'));
 
         if ($input->getOption('stimulus')) {
             if (!$this->stimulusBundle) {
@@ -175,9 +212,6 @@ EOF
             $withAction = $io->confirm('Do you want to generate an Action class and template?', false);
         }
 
-        $name = str_replace(['/', ':'], '\\', $name);
-        $parts = array_map([Str::class, 'asClassName'], explode('\\', $name));
-        $componentName = array_pop($parts);
         $subNamespace = implode('\\', $parts);
         $subPath = implode('/', $parts);
 
@@ -226,6 +260,7 @@ EOF
             [
                 'component_name' => $componentName,
                 'css_class' => $cssClass,
+                'css_layer' => $cssLayer,
             ]
         );
 
@@ -277,6 +312,44 @@ EOF
 
     public function configureDependencies(DependencyBuilder $dependencies): void
     {
+    }
+
+    /**
+     * The namespaces and the class name of a component name, PascalCased:
+     * UI:date_picker is UI and DatePicker.
+     *
+     * @return array{list<string>, string}
+     */
+    private function parseName(string $name): array
+    {
+        $parts = array_map([Str::class, 'asClassName'], explode('\\', str_replace(['/', ':'], '\\', $name)));
+        $componentName = array_pop($parts);
+
+        try {
+            Validator::validateClassName(implode('\\', [...$parts, $componentName]));
+        } catch (RuntimeCommandException $e) {
+            throw new RuntimeCommandException(\sprintf('%1$s The class of a component is named like its directory and its files (%2$s/%2$s.php, %2$s.html.twig, %2$s.css), so the component needs another name.', $e->getMessage(), $componentName), 0, $e);
+        }
+
+        return [$parts, $componentName];
+    }
+
+    /**
+     * --css-layer, else "ux_sdc.maker.css_layer"; an empty --css-layer turns
+     * off the configured one.
+     */
+    private function resolveCssLayer(?string $option): ?string
+    {
+        $layer = $option ?? $this->cssLayer;
+        if (null === $layer || '' === $layer) {
+            return null;
+        }
+
+        if (!preg_match(self::CSS_LAYER_PATTERN, $layer)) {
+            throw new RuntimeCommandException(\sprintf('The cascade layer "%s" %s is not a layer name: CSS identifiers, separated by dots for a sublayer, e.g. "components" or "components.ui".', $layer, null !== $option ? 'given with --css-layer' : 'of "ux_sdc.maker.css_layer"'));
+        }
+
+        return $layer;
     }
 
     /**

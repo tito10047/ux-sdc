@@ -27,9 +27,14 @@
 // unless the entry sets its own `nonce` (or `"nonce": false`).
 //
 // The controller is registered automatically through the bundle's
-// `assets/package.json`; attach it once per page, ideally on <body>:
+// `assets/package.json`, and the bundle attaches it to the <body> of every page
+// with the render_component_assets() placeholder (`ux_sdc.stimulus.attach_loader`).
+// With that option off, attach it yourself, ideally on <body>:
 //
 //     <body {{ stimulus_controller(sdc_loader_controller) }}>
+//
+// Attached more than once, it still listens once: the instances share one set
+// of listeners, which stays as long as one of them is connected.
 //
 // It deliberately has no dependency on `@symfony/ux-live-component` or
 // `@hotwired/turbo`: it is registered in every application, with or without
@@ -45,67 +50,78 @@ const ASSETS_HEADER = 'X-SDC-Assets';
 const PROTOCOL_VERSION = 1;
 const ASSET_TYPES = ['css', 'module', 'script'];
 
-export default class extends Controller {
-  initialize() {
-    this.onLiveConnect = this.onLiveConnect.bind(this);
-    this.onLiveDisconnect = this.onLiveDisconnect.bind(this);
-    this.onRenderStarted = this.onRenderStarted.bind(this);
-    this.onTurboFetchResponse = this.onTurboFetchResponse.bind(this);
-    // Live components we have hooked into. Kept so every hook can be removed
-    // again, and so a component that reconnects is not hooked twice.
-    this.components = new Set();
-  }
+// The connected instances of the controller. The document listeners are added
+// when the first one connects and removed when the last one disconnects.
+const instances = new Set();
+// Live components we have hooked into. Kept so every hook can be removed
+// again, and so a component that reconnects is not hooked twice.
+const components = new Set();
 
+export default class extends Controller {
   connect() {
-    // Capture phase on the document: the events bubble from the component or
-    // frame element, so this works wherever on the page the controller is attached.
-    document.addEventListener('live:connect', this.onLiveConnect, true);
-    document.addEventListener('live:disconnect', this.onLiveDisconnect, true);
-    document.addEventListener('turbo:before-fetch-response', this.onTurboFetchResponse, true);
+    instances.add(this);
+    if (instances.size === 1) {
+      listen();
+    }
   }
 
   disconnect() {
-    document.removeEventListener('live:connect', this.onLiveConnect, true);
-    document.removeEventListener('live:disconnect', this.onLiveDisconnect, true);
-    document.removeEventListener('turbo:before-fetch-response', this.onTurboFetchResponse, true);
-
-    for (const component of this.components) {
-      component.off('render:started', this.onRenderStarted);
+    instances.delete(this);
+    if (instances.size === 0) {
+      stopListening();
     }
-    this.components.clear();
+  }
+}
+
+function listen() {
+  // Capture phase on the document: the events bubble from the component or
+  // frame element, so this works wherever on the page the controller is attached.
+  document.addEventListener('live:connect', onLiveConnect, true);
+  document.addEventListener('live:disconnect', onLiveDisconnect, true);
+  document.addEventListener('turbo:before-fetch-response', onTurboFetchResponse, true);
+}
+
+function stopListening() {
+  document.removeEventListener('live:connect', onLiveConnect, true);
+  document.removeEventListener('live:disconnect', onLiveDisconnect, true);
+  document.removeEventListener('turbo:before-fetch-response', onTurboFetchResponse, true);
+
+  for (const component of components) {
+    component.off('render:started', onRenderStarted);
+  }
+  components.clear();
+}
+
+function onLiveConnect(event) {
+  const component = event.detail?.component;
+  if (!component || typeof component.on !== 'function' || components.has(component)) {
+    return;
   }
 
-  onLiveConnect(event) {
-    const component = event.detail?.component;
-    if (!component || typeof component.on !== 'function' || this.components.has(component)) {
-      return;
-    }
+  // `render:started` runs after the response arrived but before the new HTML
+  // is morphed into the page, so styles can start loading as early as possible.
+  component.on('render:started', onRenderStarted);
+  components.add(component);
+}
 
-    // `render:started` runs after the response arrived but before the new HTML
-    // is morphed into the page, so styles can start loading as early as possible.
-    component.on('render:started', this.onRenderStarted);
-    this.components.add(component);
+function onLiveDisconnect(event) {
+  const component = event.detail?.component;
+  if (!component || !components.has(component)) {
+    return;
   }
 
-  onLiveDisconnect(event) {
-    const component = event.detail?.component;
-    if (!component || !this.components.has(component)) {
-      return;
-    }
+  component.off('render:started', onRenderStarted);
+  components.delete(component);
+}
 
-    component.off('render:started', this.onRenderStarted);
-    this.components.delete(component);
-  }
+function onRenderStarted(html, backendResponse) {
+  applyAssets(backendResponse?.response?.headers);
+}
 
-  onRenderStarted(html, backendResponse) {
-    applyAssets(backendResponse?.response?.headers);
-  }
-
-  // Every response Turbo fetches — frame, stream, Drive visit, prefetch —
-  // before it renders it. A page with the placeholder comes without the header.
-  onTurboFetchResponse(event) {
-    applyAssets(event.detail?.fetchResponse?.response?.headers);
-  }
+// Every response Turbo fetches — frame, stream, Drive visit, prefetch —
+// before it renders it. A page with the placeholder comes without the header.
+function onTurboFetchResponse(event) {
+  applyAssets(event.detail?.fetchResponse?.response?.headers);
 }
 
 /**

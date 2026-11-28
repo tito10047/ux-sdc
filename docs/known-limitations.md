@@ -13,6 +13,20 @@
 - **Turbo Streams over WebSocket or SSE** (Mercure, `<turbo-stream-source>`) come
   without HTTP headers: the assets of a component that first appears through one
   are not loaded unless the page already has them.
+  A component on the page can load them beforehand with
+  [`#[Asset(component: …)]`](assets.md#assets-of-components-inserted-later).
+- **Components rendered outside the page.** Every component rendered while the
+  request is handled adds its assets to the response, wherever its markup ends up:
+  `renderView()` or `Environment::render()` into a PDF, an export or a string a
+  service keeps. Only Symfony Mailer's e-mails are left out by themselves; wrap
+  anything else in
+  [`AssetRegistry::isolate()`](assets.md#components-rendered-outside-the-page).
+- **Cached fragments.** Markup rendered once and reused — Twig's `{% cache %}`
+  tag, a fragment kept in a cache pool, an HTTP-cached sub-request — adds the
+  assets of its components only when it is rendered, not when it is served from
+  the cache: the next page that gets it from there lacks them. Render the
+  components outside the cached part, or have a component on the page name them
+  with [`#[Asset(component: …)]`](assets.md#assets-of-components-inserted-later).
 - **Streamed responses.** Components rendered while a `StreamedResponse` is being
   sent are registered after `kernel.response` and get no assets.
 - **ESI.** Each ESI fragment is its own main request; assets of its components do
@@ -31,6 +45,10 @@
   rewritten when Twig compiles the template. `ux_icon(iconName)` resolves
   globally — pass the full name (`sdc:alert:arrow`) instead. See
   [Component icons](icons.md).
+- **Edited global icons in development.** ux-icons caches every icon without
+  checking its file again. Component icons are read from their file on every
+  rendering in debug mode, but an edited SVG in `assets/icons/` shows only after
+  `bin/console cache:pool:clear .ux_icons.cache`.
 - **Component icons and the icon cache warmer on ux-icons 2.** Only ux-icons 3
   lets bundles add icons to `cache:warmup` and `ux:icons:warm-cache`; on 2.x a
   component icon is cached the first time it is rendered.

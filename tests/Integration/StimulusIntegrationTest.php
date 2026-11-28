@@ -24,6 +24,7 @@ use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Page\PageActi
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Plain\Plain;
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\OutsideNamespace\OutsideComponent;
 use Twig\Environment;
+use Twig\Error\SyntaxError;
 
 /**
  * The `controller` template variable, set by the render listeners for every
@@ -94,6 +95,35 @@ class StimulusIntegrationTest extends IntegrationTestCase
         foreach (['stimulus_plain', 'stimulus_date_picker'] as $component) {
             $this->assertContains($this->render($component), $registered);
         }
+    }
+
+    /**
+     * A target or an action on a nested component: `data-{{ controller }}-target`
+     * is no attribute name in the `<twig:…>` syntax, the spread Stimulus
+     * helpers are (docs/components.md).
+     */
+    public function testNestedComponentGetsTargetAndActionThroughSpread(): void
+    {
+        if (!class_exists(ControllersMapGenerator::class)) {
+            self::markTestSkipped('symfony/stimulus-bundle is not installed.');
+        }
+
+        self::bootKernel();
+
+        /** @var ComponentRendererInterface $renderer */
+        $renderer = self::getContainer()->get('ux.twig_component.component_renderer');
+        $html = $renderer->createAndRender('stimulus_controls');
+
+        $this->assertMatchesRegularExpression('~<div\s+data-controller="Stimulus--Controls">~', $html);
+        $this->assertMatchesRegularExpression('~<button\s+data-Stimulus--Controls-target="resign" data-action="Stimulus--Controls#arm" type="button">Resign</button>~', $html);
+
+        /** @var Environment $twig */
+        $twig = self::getContainer()->get('twig');
+
+        $this->expectException(SyntaxError::class);
+        $this->expectExceptionMessage('Expected attribute name when parsing the "<twig:stimulus_button" syntax');
+
+        $twig->createTemplate('<twig:stimulus_button data-{{ controller }}-target="resign">Resign</twig:stimulus_button>');
     }
 
     /**

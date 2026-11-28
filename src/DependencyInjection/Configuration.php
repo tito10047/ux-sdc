@@ -39,6 +39,16 @@ final class Configuration implements ConfigurationInterface
                 ->end()
                 ->append($this->stimulusNode())
                 ->append($this->routingNode())
+                ->arrayNode('maker')
+                    ->info('Defaults of make:sdc-component. Takes effect only with symfony/maker-bundle installed.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->scalarNode('css_layer')
+                            ->defaultNull()
+                            ->info('Cascade layer the generated stylesheet wraps its rule in, e.g. "components" for @layer components { … }; the --css-layer option overrides it. Null: the rule is not in a layer.')
+                        ->end()
+                    ->end()
+                ->end()
                 ->arrayNode('icons')
                     ->info('Experimental. Icons kept in the component\'s own folder: a bare name in the component\'s template, ux_icon(\'arrow\') or <twig:ux:icon name="arrow" />, renders the arrow.svg next to it. Takes effect only with symfony/ux-icons 2.36.1+ installed and its bundle enabled. Accepts false as a shorthand for "enabled: false".')
                     ->canBeDisabled()
@@ -93,6 +103,14 @@ final class Configuration implements ConfigurationInterface
         // canBeDisabled() only takes a description of its "enabled" node from Symfony 7.3 on.
         $node->find('enabled')
             ->info('Add ux_components_dir to the Stimulus controller paths, next to those of the application (assets/controllers by default), so that a *_controller.js next to a component is registered as a controller.');
+
+        $node
+            ->children()
+                ->booleanNode('attach_loader')
+                    ->defaultTrue()
+                    ->info('Attach the loader controller, which adds the assets of components arriving with a Live Component re-render or a Turbo Frame/Stream, to the <body> of every page with the render_component_assets() placeholder. Off: attach it yourself, <body {{ stimulus_controller(sdc_loader_controller) }}>. Takes effect only with StimulusBundle installed.')
+                ->end()
+            ->end();
 
         return $node;
     }

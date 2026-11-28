@@ -95,11 +95,17 @@ ux_icons:
 
 After enabling the feature (or upgrading to it), run `bin/console cache:clear` once so the existing templates are compiled again.
 
+## Editing an icon
+
+In debug mode (`dev`), component icons are read from their file each time they are rendered, so an edited `arrow.svg` shows on the next page load. Without debug they are cached by ux-icons like any other icon: deploy with `cache:clear`, or run `bin/console cache:pool:clear .ux_icons.cache`.
+
+Global icons in `assets/icons/` are cached by ux-icons in every environment, without checking the file again: after editing one in development, run `bin/console cache:pool:clear .ux_icons.cache`. Adding an icon needs nothing, only changing one does.
+
 ## How it works
 
 1. While Twig compiles a template from `ux_components_dir`, a node visitor rewrites each constant bare icon name to one that names the component: `'arrow'` in `Form/TextInput/TextInput.html.twig` becomes `'sdc:form:text-input:arrow'`. It happens once, at compile time; the compiled template holds the final name and rendering does no extra work.
 2. A registry added to the ux-icons registry chain serves `sdc:…` names from the component's folder, falling back to the global icon. Every other name passes through untouched.
-3. Because the name is unique per component, the ux-icons cache keeps two components' `arrow.svg` apart, and everything ux-icons applies around a registry still applies: the icon cache, `ignore_not_found`, `default_icon_attributes`.
+3. Because the name is unique per component, the ux-icons cache keeps two components' `arrow.svg` apart, and everything ux-icons applies around a registry still applies: the icon cache, `ignore_not_found`, `default_icon_attributes`. In debug mode only, the icon renderer gets `sdc:…` names past the cache, straight from the registry.
 4. On ux-icons 3, component icons are added to the icon cache warmer (`cache:warmup`, `ux:icons:warm-cache`). On ux-icons 2, a component icon is cached on its first rendering.
 
 The prefix `sdc` is reserved for component icons; do not name an icon set `sdc`. Icon file names follow the ux-icons rules: lowercase letters, digits and dashes.

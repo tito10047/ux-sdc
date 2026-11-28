@@ -33,6 +33,21 @@ use Tito10047\UX\Sdc\Service\AssetType;
  * `.jpg`, `.jpeg`, `.gif`, `.svg`). A path that tells none — a URL without an
  * extension, any other file — has to declare it: nothing is loaded as a type
  * guessed wrong.
+ *
+ * With `component` instead of a path, it loads every asset of another
+ * component with this one — the files next to it, its #[AsSdcComponent] and
+ * #[Asset] ones, and those of the components it names the same way — for a
+ * component this one inserts later, through a Turbo Stream over SSE, a modal
+ * opened for the first time, a `fetch()`, where the response that brings it
+ * cannot bring its assets:
+ *
+ *     #[Asset(component: FeedItem::class)]
+ *     #[Asset(component: 'Page:Leaderboard:Feed:FeedItem')]
+ *
+ * The component is named by its class or by its name, as `<twig:…>` takes it
+ * (the name of an anonymous component included). A component no class or
+ * name stands for is a problem `debug:sdc` reports, and its assets are not
+ * loaded.
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::IS_REPEATABLE)]
 final class Asset
@@ -49,20 +64,40 @@ final class Asset
 
     /**
      * @param string|null          $path       an AssetMapper logical path or a URL; an attribute without
-     *                                         one is ignored
+     *                                         one, or a component, is ignored
      * @param string|null          $type       one of the type constants; null to take the one the extension
      *                                         of the path tells
      * @param array<string, mixed> $attributes attributes of the tag, overriding those the bundle sets
+     * @param string|null          $component  the class or the name of a component whose assets are loaded
+     *                                         with this one, as it declares them; instead of a path
      *
      * @throws InvalidArgumentException when the path is empty, the type is none of the type
-     *                                  constants, or no type is given and the path tells none
+     *                                  constants, or no type is given and the path tells none;
+     *                                  when the component is empty, or is given with a path, a
+     *                                  type, a priority or attributes
      */
     public function __construct(
         public readonly ?string $path = null,
         ?string $type = null,
         public readonly int $priority = 0,
         public readonly array $attributes = [],
+        public readonly ?string $component = null,
     ) {
+        if (null !== $component) {
+            if ('' === trim($component)) {
+                throw new InvalidArgumentException('The component of an #[Asset] is empty.');
+            }
+
+            // The assets of the component are loaded as it declares them.
+            if (null !== $path || null !== $type || 0 !== $priority || [] !== $attributes) {
+                throw new InvalidArgumentException(\sprintf('An #[Asset] naming the component "%s" takes no path, type, priority or attributes: the assets of that component are loaded as it declares them.', $component));
+            }
+
+            $this->type = null;
+
+            return;
+        }
+
         if (null !== $path && '' === trim($path)) {
             throw new InvalidArgumentException('The path of an #[Asset] is empty.');
         }

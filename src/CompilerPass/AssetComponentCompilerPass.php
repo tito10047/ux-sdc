@@ -98,6 +98,20 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
         $componentClasses = $this->collectComponentClasses($container);
         $classesWithExplicitTemplate = $this->collectClassesWithExplicitTemplate($container);
 
+        $metadataCache = true === $container->getParameter(self::METADATA_CACHE_PARAMETER);
+
+        // Validated as a boolean node by the bundle configuration.
+        $autoDiscovery = (bool) $container->getParameter('ux_sdc.auto_discovery');
+
+        // Only looks templates up; the anonymous components are needed before
+        // the resolver below can be built.
+        $locator = new ComponentMetadataResolver($twigRoots, $assetRoots, $autoDiscovery);
+        $anonymousTemplates = $this->collectAnonymousTemplates($container, $twigRoots, $locator, $componentClasses);
+
+        // What #[Asset(component: …)] may name a component by.
+        $componentClassesByName = $this->collectComponentClassesByName($container);
+        $anonymousComponentsByName = self::indexAnonymousComponentsByName($anonymousTemplates);
+
         // Both pipelines resolve against the same roots and registrations. Only
         // a compiler pass sees them complete, which is why the runtime resolver
         // gets them from here and not from SdcExtension.
@@ -105,13 +119,10 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
             $container->getDefinition(ComponentMetadataResolver::class)
                 ->setArgument('$twigRoots', $twigRoots)
                 ->setArgument('$assetRoots', $assetRoots)
-                ->setArgument('$classesWithExplicitTemplate', $classesWithExplicitTemplate);
+                ->setArgument('$classesWithExplicitTemplate', $classesWithExplicitTemplate)
+                ->setArgument('$componentClasses', $componentClassesByName)
+                ->setArgument('$anonymousComponents', $anonymousComponentsByName);
         }
-
-        $metadataCache = true === $container->getParameter(self::METADATA_CACHE_PARAMETER);
-
-        // Validated as a boolean node by the bundle configuration.
-        $autoDiscovery = (bool) $container->getParameter('ux_sdc.auto_discovery');
 
         // With the metadata cache on, files the resolver has to leave out are
         // reported to the compiler log, the build-time counterpart of the
@@ -127,9 +138,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
             $metadataCache ? new CompilerLogLogger($container, $this) : null,
             $metadataCache,
             $classesWithExplicitTemplate,
+            $componentClassesByName,
+            $anonymousComponentsByName,
         );
-
-        $anonymousTemplates = $this->collectAnonymousTemplates($container, $twigRoots, $resolver, $componentClasses);
 
         if ($container->hasDefinition(ComponentInspector::class)) {
             $container->getDefinition(ComponentInspector::class)
@@ -369,6 +380,48 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
     }
 
     /**
+     * The name of each component class, as Twig Components registered it
+     * (from the component configuration TwigComponentPass hands its factory).
+     *
+     * @return array<string, string> component name => class
+     */
+    private function collectComponentClassesByName(ContainerBuilder $container): array
+    {
+        $config = $container->hasDefinition(self::COMPONENT_FACTORY) ? $container->getDefinition(self::COMPONENT_FACTORY)->getArguments()[4] ?? null : null;
+        if (!\is_array($config)) {
+            return [];
+        }
+
+        $classes = [];
+        foreach ($config as $name => $component) {
+            $class = \is_array($component) && isset($component['class']) ? $container->getParameterBag()->resolveValue($component['class']) : null;
+
+            if (\is_string($name) && \is_string($class)) {
+                $classes[$name] = $class;
+            }
+        }
+
+        return $classes;
+    }
+
+    /**
+     * @param array<string, list<string>> $anonymousTemplates template name => component names, the most likely first
+     *
+     * @return array<string, string> component name => template; a name two templates may have goes to the first
+     */
+    private static function indexAnonymousComponentsByName(array $anonymousTemplates): array
+    {
+        $templates = [];
+        foreach ($anonymousTemplates as $template => $names) {
+            foreach ($names as $name) {
+                $templates[$name] ??= $template;
+            }
+        }
+
+        return $templates;
+    }
+
+    /**
      * @param list<class-string> $componentClasses
      *
      * @return array<class-string, array{bool, bool}> per class in `component_namespace`, as StimulusControllerNameResolver::findOwnControllerVariable() returns it
@@ -490,8 +543,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
      * default, the `.html.twig` file named after a component class, next to it
      * — used by the class or not, it belongs to the class — and, in the
      * component directory, any template next to a PHP file of the same name,
-     * such as the page of a controller (see ComponentDirectoryTemplateFinder,
-     * which does not find them either).
+     * such as the page of a controller, and any partial, a template whose file
+     * name starts with `_` (see ComponentDirectoryTemplateFinder, which does not
+     * find them either).
      *
      * @param array<string, string|null> $twigRoots        existing directories, as real paths, => namespace (null for the main one)
      * @param list<class-string>         $componentClasses
@@ -531,9 +585,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
                     continue;
                 }
 
-                // The rule of ComponentDirectoryTemplateFinder, which is what
+                // The rules of ComponentDirectoryTemplateFinder, which is what
                 // finds the templates of this directory at runtime.
-                if ($isComponentsDir && ComponentDirectoryTemplateFinder::belongsToClass($root . '/' . $relativePath)) {
+                if ($isComponentsDir && (ComponentDirectoryTemplateFinder::isPartial($relativePath) || ComponentDirectoryTemplateFinder::belongsToClass($root . '/' . $relativePath))) {
                     continue;
                 }
 

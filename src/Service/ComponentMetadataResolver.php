@@ -43,7 +43,10 @@ use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
  * template instead: the stylesheet and script named after the template, next
  * to it (`Alert/Alert.html.twig` → `Alert/Alert.css`, `Alert/Alert.js`).
  *
- * A file left out is a problem of the returned metadata, which `debug:sdc`
+ * A component class gets the assets of the components it names with
+ * #[Asset(component: …)] too, found by class or by component name.
+ *
+ * A file left out, or a component named that does not exist, is a problem of the returned metadata, which `debug:sdc`
  * shows; in debug, it is also logged when the class is resolved.
  *
  * @phpstan-import-type SdcComponentAsset from ComponentMetadata
@@ -90,6 +93,15 @@ final class ComponentMetadataResolver
     private array $classCache = [];
 
     /**
+     * Per class, what it declares itself, kept like the per-class cache: the
+     * metadata without the assets of the components it names, and those
+     * components.
+     *
+     * @var array<string, array{ComponentMetadata, list<array{'class'|'anonymous', string}>}>
+     */
+    private array $ownCache = [];
+
+    /**
      * Per anonymous component template, kept like the per-class cache: an
      * entry is derived from the template and the files next to it alone.
      *
@@ -109,6 +121,8 @@ final class ComponentMetadataResolver
      *                                                                    environment, and a production log would get it from
      *                                                                    every process for as long as the code stays as it is
      * @param list<string>                   $classesWithExplicitTemplate component classes registered with an explicit template
+     * @param array<string, string>          $componentClasses            component name => class, of the components Twig Components registered
+     * @param array<string, string>          $anonymousComponents         component name => template, of the anonymous components
      */
     public function __construct(
         array $twigRoots,
@@ -117,6 +131,8 @@ final class ComponentMetadataResolver
         private ?LoggerInterface $logger = null,
         private bool $debug = false,
         array $classesWithExplicitTemplate = [],
+        private array $componentClasses = [],
+        private array $anonymousComponents = [],
     ) {
         $this->twigRoots = self::normalizeRoots($twigRoots);
         $this->assetRoots = self::normalizeRoots($assetRoots);
@@ -124,7 +140,13 @@ final class ComponentMetadataResolver
     }
 
     /**
-     * @throws InvalidArgumentException when an #[Asset] of the class is invalid
+     * The metadata of a component class, with the assets of every component it
+     * names with #[Asset(component: …)] — and of those they name, and so on —
+     * after its own, each asset once. A component named again, the class
+     * itself or one it was reached from, is not followed again, so components
+     * can name each other.
+     *
+     * @throws InvalidArgumentException when an #[Asset] of the class, or of a component it names, is invalid
      */
     public function resolve(string $class): ComponentMetadata
     {
@@ -132,15 +154,53 @@ final class ComponentMetadataResolver
             return $this->classCache[$class];
         }
 
+        [$metadata, $components] = $this->resolveOwn($class);
+
+        if ([] !== $components) {
+            $metadata = new ComponentMetadata($this->addAssetsOfComponents($metadata->assets, $class, $components), $metadata->template, $metadata->problems);
+        }
+
+        return $this->classCache[$class] = $metadata;
+    }
+
+    /**
+     * The metadata of a component class without the assets of the components
+     * it names, and those components.
+     *
+     * @return array{ComponentMetadata, list<array{'class'|'anonymous', string}>} the components as a class, or the template of an anonymous one
+     *
+     * @throws InvalidArgumentException when an #[Asset] of the class is invalid
+     */
+    private function resolveOwn(string $class): array
+    {
+        if (isset($this->ownCache[$class])) {
+            return $this->ownCache[$class];
+        }
+
         if (!class_exists($class)) {
-            return new ComponentMetadata();
+            return [new ComponentMetadata(), []];
         }
 
         $reflectionClass = new ReflectionClass($class);
-        $assets = $this->collectExplicitAssets($reflectionClass);
+        $componentNames = [];
+        $assets = $this->collectExplicitAssets($reflectionClass, $componentNames);
         $template = null;
         $problems = [];
+        $components = [];
         $fileName = $reflectionClass->getFileName();
+
+        foreach ($componentNames as $componentName) {
+            $component = $this->findComponent($componentName);
+
+            if (null === $component) {
+                $problems[] = [
+                    'message' => '#[Asset(component: "{component}")] names no component: there is no class and no component of that name, so no asset of it is loaded with this one. Use the class of the component or its name, as <twig:…> takes it.',
+                    'context' => ['component' => $componentName],
+                ];
+            } elseif (['class', $class] !== $component) {
+                $components[] = $component;
+            }
+        }
 
         // Internal classes have no file, hence no siblings to discover.
         if ($this->autoDiscoveryEnabled && false !== $fileName) {
@@ -155,7 +215,98 @@ final class ComponentMetadataResolver
 
         $this->logProblems('Component', $class, $problems);
 
-        return $this->classCache[$class] = new ComponentMetadata($assets, $template, $problems);
+        return $this->ownCache[$class] = [new ComponentMetadata($assets, $template, $problems), $components];
+    }
+
+    /**
+     * The class or the template of the component #[Asset(component: …)] names:
+     * a component name Twig Components registered for a class, any class, or
+     * the name of an anonymous component, in that order.
+     *
+     * @return array{'class'|'anonymous', string}|null
+     */
+    private function findComponent(string $name): ?array
+    {
+        $name = trim($name);
+
+        if (isset($this->componentClasses[$name])) {
+            return ['class', $this->componentClasses[$name]];
+        }
+
+        $class = ltrim($name, '\\');
+        if (class_exists($class)) {
+            return ['class', $class];
+        }
+
+        if (isset($this->anonymousComponents[$name])) {
+            return ['anonymous', $this->anonymousComponents[$name]];
+        }
+
+        return null;
+    }
+
+    /**
+     * Adds the assets of the components a class names, and of those they
+     * name, after its own; an asset it has already is kept once, with the
+     * higher of the two priorities, as AssetRegistry keeps it.
+     *
+     * @param list<SdcComponentAsset>                     $assets
+     * @param list<array{'class'|'anonymous', string}> $components
+     *
+     * @return list<SdcComponentAsset>
+     */
+    private function addAssetsOfComponents(array $assets, string $class, array $components): array
+    {
+        $positions = [];
+        foreach ($assets as $position => $asset) {
+            $positions[self::assetKey($asset)] ??= $position;
+        }
+
+        $followed = ['class ' . $class => true];
+
+        while (null !== ($component = array_shift($components))) {
+            [$kind, $name] = $component;
+            if (isset($followed[$kind . ' ' . $name])) {
+                continue;
+            }
+            $followed[$kind . ' ' . $name] = true;
+
+            if ('class' === $kind) {
+                [$metadata, $named] = $this->resolveOwn($name);
+                array_push($components, ...$named);
+            } else {
+                $metadata = $this->resolveAnonymous($name);
+            }
+
+            foreach ($metadata->assets as $asset) {
+                $key = self::assetKey($asset);
+
+                $position = $positions[$key] ?? null;
+                if (null !== $position && isset($assets[$position])) {
+                    $known = $assets[$position];
+                    $known['priority'] = max($known['priority'], $asset['priority']);
+                    $assets[$position] = $known;
+
+                    continue;
+                }
+
+                $positions[$key] = \count($assets);
+                $asset['source'] = ComponentMetadata::SOURCE_COMPONENT_ASSET_ATTRIBUTE;
+                $assets[] = $asset;
+            }
+        }
+
+        return $assets;
+    }
+
+    /**
+     * What tells two assets apart, as AssetRegistry tells them.
+     *
+     * @param SdcComponentAsset $asset
+     */
+    private static function assetKey(array $asset): string
+    {
+        return $asset['path'] . '|' . $asset['type'] . ([] === $asset['attributes'] ? '' : '|' . serialize($asset['attributes']));
     }
 
     /**
@@ -268,12 +419,13 @@ final class ComponentMetadataResolver
 
     /**
      * @param ReflectionClass<object> $reflectionClass
+     * @param list<string>            $components      receives the components #[Asset(component: …)] names
      *
      * @return list<SdcComponentAsset>
      *
      * @throws InvalidArgumentException when an #[Asset] of the class is invalid
      */
-    private function collectExplicitAssets(ReflectionClass $reflectionClass): array
+    private function collectExplicitAssets(ReflectionClass $reflectionClass, array &$components): array
     {
         $assets = [];
 
@@ -283,6 +435,12 @@ final class ComponentMetadataResolver
             } catch (InvalidArgumentException $e) {
                 // The attribute does not know the class it is on.
                 throw new InvalidArgumentException(\sprintf('An #[Asset] of the component "%s" is invalid: %s', $reflectionClass->getName(), $e->getMessage()), 0, $e);
+            }
+
+            if (null !== $asset->component) {
+                $components[] = $asset->component;
+
+                continue;
             }
 
             // An #[Asset] without a path, and so without a type, loads nothing.

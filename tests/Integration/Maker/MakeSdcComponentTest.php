@@ -267,6 +267,145 @@ class MakeSdcComponentTest extends IntegrationTestCase
         $this->assertStringStartsWith(".date-picker {\n", (string) file_get_contents($baseDir . '/UI/DatePicker/DatePicker.css'));
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideReservedWords(): iterable
+    {
+        yield 'Switch' => ['UI:Switch', 'Switch'];
+        yield 'lowercase, PascalCased by the maker' => ['UI/list', 'List'];
+        yield 'without a namespace' => ['Match', 'Match'];
+    }
+
+    /**
+     * Every class in ux_components_dir is a service: a class PHP cannot parse
+     * would break every command and page of the application, until removed.
+     */
+    #[DataProvider('provideReservedWords')]
+    public function testReservedWordFailsBeforeAnythingIsWritten(string $name, string $className): void
+    {
+        self::bootKernel();
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+
+        try {
+            $tester->execute(['name' => $name, '--action' => true], ['interactive' => false]);
+            $this->fail('The maker generated a class named after a reserved word.');
+        } catch (RuntimeCommandException $e) {
+            $this->assertStringContainsString(\sprintf('"%s" is a reserved keyword', $className), $e->getMessage());
+            $this->assertStringContainsString(\sprintf('The class of a component is named like its directory and its files (%1$s/%1$s.php, %1$s.html.twig, %1$s.css), so the component needs another name.', $className), $e->getMessage());
+        }
+
+        $baseDir = self::getContainer()->getParameter('ux_sdc.ux_components_dir');
+        $this->assertIsString($baseDir);
+        $this->assertDirectoryDoesNotExist($baseDir.'/UI');
+        $this->assertDirectoryDoesNotExist($baseDir.'/Match');
+    }
+
+    /**
+     * A reserved word in a namespace is valid PHP since 8.0: only the class is not.
+     */
+    public function testReservedWordInANamespaceIsAccepted(): void
+    {
+        self::bootKernel();
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+        $tester->execute(['name' => 'UI:List:Item'], ['interactive' => false]);
+
+        $tester->assertCommandIsSuccessful();
+        $baseDir = self::getContainer()->getParameter('ux_sdc.ux_components_dir');
+        $this->assertStringContainsString('namespace Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\UI\List\Item;', (string) file_get_contents($baseDir.'/UI/List/Item/Item.php'));
+    }
+
+    public function testInteractiveReservedWordIsAskedAgain(): void
+    {
+        self::bootKernel();
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+        $tester->setInputs([
+            'UI:Switch', // Refused
+            'UI:Toggle',
+            ...(self::hasStimulusBundle() ? ['n'] : []),
+            'n',         // Action?
+        ]);
+
+        $tester->execute([]);
+
+        $tester->assertCommandIsSuccessful();
+        $this->assertStringContainsString('"Switch" is a reserved keyword', $tester->getDisplay());
+        $baseDir = self::getContainer()->getParameter('ux_sdc.ux_components_dir');
+        $this->assertFileExists($baseDir.'/UI/Toggle/Toggle.php');
+        $this->assertDirectoryDoesNotExist($baseDir.'/UI/Switch');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, string>, string|null}>
+     */
+    public static function provideCssLayers(): iterable
+    {
+        yield 'option' => [[], ['--css-layer' => 'components'], 'components'];
+        yield 'sublayer' => [[], ['--css-layer' => 'components.ui'], 'components.ui'];
+        yield 'configuration' => [['maker' => ['css_layer' => 'components']], [], 'components'];
+        yield 'option over configuration' => [['maker' => ['css_layer' => 'components']], ['--css-layer' => 'ui'], 'ui'];
+        yield 'empty option turns the configuration off' => [['maker' => ['css_layer' => 'components']], ['--css-layer' => ''], null];
+    }
+
+    /**
+     * @param array<string, mixed>  $configs
+     * @param array<string, string> $options
+     */
+    #[DataProvider('provideCssLayers')]
+    public function testStylesheetInACascadeLayer(array $configs, array $options, ?string $layer): void
+    {
+        self::bootKernel(['configs' => $configs]);
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+        $tester->execute(['name' => 'UI:Alert', ...$options], ['interactive' => false]);
+        $tester->assertCommandIsSuccessful();
+
+        $expected = null === $layer ? <<<'CSS'
+            .alert {
+                /* Loaded only on the pages that render Alert. */
+            }
+
+            CSS : <<<CSS
+            @layer $layer {
+                .alert {
+                    /* Loaded only on the pages that render Alert. */
+                }
+            }
+
+            CSS;
+
+        $baseDir = self::getContainer()->getParameter('ux_sdc.ux_components_dir');
+        $this->assertSame($expected, file_get_contents($baseDir.'/UI/Alert/Alert.css'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, string>, string}>
+     */
+    public static function provideInvalidCssLayers(): iterable
+    {
+        yield 'option' => [[], ['--css-layer' => 'my layer'], 'The cascade layer "my layer" given with --css-layer is not a layer name'];
+        yield 'configuration' => [['maker' => ['css_layer' => '1st']], [], 'The cascade layer "1st" of "ux_sdc.maker.css_layer" is not a layer name'];
+    }
+
+    /**
+     * @param array<string, mixed>  $configs
+     * @param array<string, string> $options
+     */
+    #[DataProvider('provideInvalidCssLayers')]
+    public function testInvalidCssLayerFailsBeforeAnythingIsWritten(array $configs, array $options, string $message): void
+    {
+        self::bootKernel(['configs' => $configs]);
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+
+        try {
+            $tester->execute(['name' => 'UI:Alert', ...$options], ['interactive' => false]);
+            $this->fail('The maker generated a stylesheet in an invalid layer.');
+        } catch (RuntimeCommandException $e) {
+            $this->assertStringContainsString($message, $e->getMessage());
+        }
+
+        $this->assertDirectoryDoesNotExist(\dirname(__DIR__).'/Fixtures/Component/UI');
+    }
+
     private static function hasStimulusBundle(): bool
     {
         return class_exists(StimulusBundle::class);

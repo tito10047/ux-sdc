@@ -213,7 +213,8 @@ class TestKernel extends Kernel
                     }
                 }
                 foreach ($container->getAliases() as $id => $alias) {
-                    if (str_contains($id, 'twig_component')) {
+                    // The mailer of IsolatedRenderIntegrationTest, which nothing else uses.
+                    if (str_contains($id, 'twig_component') || 'Symfony\\Component\\Mailer\\MailerInterface' === $id) {
                         $alias->setPublic(true);
                     }
                 }

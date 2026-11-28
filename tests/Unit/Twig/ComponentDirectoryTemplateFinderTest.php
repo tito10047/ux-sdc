@@ -36,6 +36,7 @@ final class ComponentDirectoryTemplateFinderTest extends TestCase
         // A component class takes its name before the finder is asked; a class that is none does not.
         yield 'template of a component class, next to it' => ['Alert:Alert', null];
         yield 'page of a controller, next to it' => ['Homepage:HomepageAction', null];
+        yield 'partial, named with a leading underscore' => ['Alert:_row', null];
         yield 'only in another Twig path' => ['base', null];
         yield 'nowhere' => ['Missing', null];
     }
@@ -44,6 +45,25 @@ final class ComponentDirectoryTemplateFinderTest extends TestCase
     public function testFindsTemplatesOfTheComponentDirectory(string $name, ?string $expected): void
     {
         $this->assertSame($expected, $this->createFinder(null)->findAnonymousComponentTemplate($name));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function partials(): iterable
+    {
+        yield 'file name with a leading underscore' => ['Feed/_stream.html.twig', true];
+        yield 'at the top' => ['_row.html.twig', true];
+        yield 'Windows separators' => ['Feed\\_stream.html.twig', true];
+        yield 'component' => ['Feed/Feed.html.twig', false];
+        yield 'underscore in the middle' => ['Feed/Feed_stream.html.twig', false];
+        yield 'only a directory with a leading underscore' => ['_Feed/Feed.html.twig', false];
+    }
+
+    #[DataProvider('partials')]
+    public function testTellsPartials(string $templateFile, bool $expected): void
+    {
+        $this->assertSame($expected, ComponentDirectoryTemplateFinder::isPartial($templateFile));
     }
 
     public function testTwigComponentsKeepsPrecedence(): void

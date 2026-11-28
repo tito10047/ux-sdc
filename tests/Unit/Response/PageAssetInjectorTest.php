@@ -11,6 +11,7 @@
 
 namespace Tito10047\UX\Sdc\Tests\Unit\Response;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -187,8 +188,77 @@ final class PageAssetInjectorTest extends TestCase
         $this->assertFalse($trace->hasImportMapAfterModules($other), 'A classic script does not need the import map.');
     }
 
-    private function createInjector(?NonceProviderInterface $nonceProvider = null, ?TestLogger $logger = null): PageAssetInjector
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideBodyTags(): iterable
     {
-        return new PageAssetInjector(new AssetTagRenderer(), '[[ASSETS]]', $nonceProvider, $logger, true);
+        yield 'no attribute' => ['<body>', '<body data-controller="loader">'];
+        yield 'other attributes' => ['<BODY class="page">', '<BODY data-controller="loader" class="page">'];
+        yield 'a controller of the application' => ['<body class="page" data-controller="app">', '<body class="page" data-controller="app loader">'];
+        yield 'several controllers, single quotes' => ["<body data-controller='app  theme '>", '<body data-controller="app  theme loader">'];
+        yield 'unquoted' => ['<body data-controller=app id=x>', '<body data-controller="app loader" id=x>'];
+        yield 'empty' => ['<body data-controller="">', '<body data-controller="loader">'];
+        yield 'a double quote in a single-quoted value' => ["<body data-controller='a\"b'>", '<body data-controller="a&quot;b loader">'];
+        yield 'a line break before the attributes' => ["<body\n    class=\"page\">", "<body data-controller=\"loader\"\n    class=\"page\">"];
+    }
+
+    #[DataProvider('provideBodyTags')]
+    public function testAttachesTheLoaderToTheBody(string $body, string $expected): void
+    {
+        $page = '<html><head>[[ASSETS]]</head>' . $body . '</body></html>';
+        $response = new Response($page);
+
+        $this->createInjector(loaderController: 'loader')->inject(new Request(), $response, $page, []);
+
+        $this->assertSame('<html><head></head>' . $expected . '</body></html>', $response->getContent());
+    }
+
+    /**
+     * Attached by hand already — on <body> or anywhere else — it is not
+     * attached again. A <body> inside a script of <head> is not the page's.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function providePagesKeptAsTheyAre(): iterable
+    {
+        yield 'attached by hand to <body>' => ['<html><head>[[ASSETS]]</head><body data-controller="app loader">', '<html><head></head><body data-controller="app loader">'];
+        yield 'attached by hand to <html>' => ['<html data-controller="loader"><head>[[ASSETS]]</head><body>', '<html data-controller="loader"><head></head><body>'];
+        yield 'no <body> tag' => ['<html><head>[[ASSETS]]</head><p>Hi</p>', '<html><head></head><p>Hi</p>'];
+        yield 'not a <body> tag' => ['<html><head>[[ASSETS]]</head><bodyguard>', '<html><head></head><bodyguard>'];
+    }
+
+    #[DataProvider('providePagesKeptAsTheyAre')]
+    public function testLeavesThePageAsItIs(string $page, string $expected): void
+    {
+        $response = new Response($page);
+
+        $this->createInjector(loaderController: 'loader')->inject(new Request(), $response, $page, []);
+
+        $this->assertSame($expected, $response->getContent());
+    }
+
+    public function testLooksForTheBodyAfterTheHead(): void
+    {
+        $page = '<html><head><script>el.innerHTML = "<body>";</script>[[ASSETS]]</head><body></body></html>';
+        $response = new Response($page);
+
+        $this->createInjector(loaderController: 'loader')->inject(new Request(), $response, $page, []);
+
+        $this->assertSame('<html><head><script>el.innerHTML = "<body>";</script></head><body data-controller="loader"></body></html>', $response->getContent());
+    }
+
+    public function testDoesNotAttachTheLoaderWithoutIt(): void
+    {
+        $response = new Response(self::PAGE);
+
+        $this->createInjector()->inject(new Request(), $response, self::PAGE, []);
+
+        $this->assertSame('<html><head></head><body></body></html>', $response->getContent());
+    }
+
+    private function createInjector(?NonceProviderInterface $nonceProvider = null, ?TestLogger $logger = null, ?string $loaderController = null): PageAssetInjector
+    {
+        return new PageAssetInjector(new AssetTagRenderer(), '[[ASSETS]]', $nonceProvider, $logger, true, loaderController: $loaderController);
     }
 }

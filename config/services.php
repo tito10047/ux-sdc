@@ -2,7 +2,10 @@
 
 use Symfony\Bundle\MakerBundle\MakerBundle;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\Mime\BodyRendererInterface;
+use Tito10047\UX\Sdc\Mailer\AssetIsolatingBodyRenderer;
 use Symfony\UX\StimulusBundle\StimulusBundle;
 use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
 use Tito10047\UX\Sdc\Service\AssetRegistry;
@@ -175,6 +178,18 @@ return static function (ContainerConfigurator $container): void {
             '%ux_sdc.ux_components_dir%',
         ]);
 
+    // An e-mail renders its components into the message, not into the page the
+    // request responds with. `twig.mime_body_renderer` exists only with
+    // symfony/mailer installed; without it, the decorator is removed.
+    if (interface_exists(BodyRendererInterface::class)) {
+        $services->set(AssetIsolatingBodyRenderer::class)
+            ->decorate('twig.mime_body_renderer', null, 0, ContainerInterface::IGNORE_ON_INVALID_REFERENCE)
+            ->args([
+                service('.inner'),
+                service(AssetRegistry::class),
+            ]);
+    }
+
     $services->set(AssetExtension::class)
         ->args(['$placeholder' => '<!-- __UX_TWIG_COMPONENT_ASSETS__ -->'])
         ->tag('twig.extension');
@@ -227,7 +242,7 @@ return static function (ContainerConfigurator $container): void {
             ]);
 
         $services->set(DebugSdcCommand::class)
-            ->args([service(ComponentInspector::class)])
+            ->args([service(ComponentInspector::class), '%ux_sdc.component_namespace%', '%ux_sdc.ux_components_dir%'])
             ->tag('console.command');
     }
 
@@ -244,6 +259,7 @@ return static function (ContainerConfigurator $container): void {
                 class_exists(StimulusBundle::class),
                 // Where the Flex recipe puts config/routes/ux_sdc.yaml.
                 '%kernel.project_dir%/config',
+                '%ux_sdc.maker.css_layer%',
             ])
             ->tag('maker.command');
     }
