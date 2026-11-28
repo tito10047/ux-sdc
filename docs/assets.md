@@ -227,6 +227,54 @@ preloaded that the page does not load. A bare import (`'@hotwired/stimulus'`,
   `asset-map:compile` after changing a component script, as for every asset:
   `public/assets/importmap.json` holds the import map then.
 
+## Sass stylesheets
+
+With [symfonycasts/sass-bundle](https://github.com/SymfonyCasts/sass-bundle) 0.10
+or later installed, a component's stylesheet can be Sass: `Alert.scss` next to
+`Alert.php` (or next to the template of an anonymous component) is loaded like an
+`Alert.css`. Nothing to configure:
+
+```bash
+composer require symfonycasts/sass-bundle
+```
+
+The bundle then
+
+- adds `<ux_components_dir>/**/*.scss` to `symfonycasts_sass.root_sass`, next to
+  the application's own roots. An application that sets no `root_sass` keeps
+  sass-bundle's default (`assets/styles/app.scss`) as well;
+- keeps the partials of `ux_components_dir` (`_*.scss`, the files `@use` pulls in)
+  out of the asset map, so `asset-map:compile` does not publish them;
+- loads `Alert.scss` by its logical path. sass-bundle serves it, compiled, under a
+  `.css` public path: the page gets `<link rel="stylesheet" href="/assets/Alert/Alert-3f2a….css">`.
+
+The compiling is sass-bundle's own, as for `app.scss`: run `bin/console sass:build`
+(`--watch` while developing). `asset-map:compile` runs it on deployment. A
+component file Sass has not compiled yet fails the way an uncompiled `app.scss`
+does: sass-bundle asks you to run `sass:build`.
+
+```scss
+// Alert/Alert.scss; Alert/_tokens.scss holds `$gap: 12px;`
+@use 'tokens';
+
+.alert {
+    padding: tokens.$gap;
+}
+```
+
+- `Alert.scss` wins over an `Alert.css` next to it; `debug:sdc` reports the `.css`
+  as not loaded.
+- Only the `.scss` files of `ux_components_dir` are compiled for components. One
+  next to a component elsewhere is not loaded (`debug:sdc` says why); add it to
+  `symfonycasts_sass.root_sass` yourself and declare it with
+  `#[Asset('Alert.scss')]`. A path ending in `.scss` is a stylesheet.
+- Without sass-bundle, or with `ux_sdc.sass: false`, a `.scss` next to a
+  component is not loaded, and `debug:sdc` says what to install. The
+  `Alert.css` next to it, if there is one, is loaded as usual.
+
+This is the only supported way to use Sass in components. The bundle runs no Sass
+compiler of its own.
+
 ## Fonts and images
 
 A font or an image is not loaded by a tag of its own — the component's stylesheet

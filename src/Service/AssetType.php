@@ -31,6 +31,8 @@ final class AssetType
      */
     private const TYPES = [
         'css' => Asset::CSS,
+        // Compiled to CSS by symfonycasts/sass-bundle, which serves it as .css.
+        'scss' => Asset::CSS,
         'js' => Asset::JS,
         'mjs' => Asset::JS,
         'woff2' => Asset::FONT,

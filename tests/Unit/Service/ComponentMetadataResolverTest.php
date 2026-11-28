@@ -22,6 +22,8 @@ use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\Feed;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\FeedItem;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Feed\MissingChild;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Preload\Preload;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Sass\Both\Both;
+use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\Sass\Card\Card;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\SdcAlert\SdcAlert;
 use Tito10047\UX\Sdc\Tests\Unit\Service\Fixtures\UntypedAsset\UntypedAsset;
 
@@ -435,6 +437,91 @@ final class ComponentMetadataResolverTest extends TestCase
         yield 'named namespace is not the main one' => [[self::FIXTURES], '@ui/components/Notice.html.twig', null];
         yield 'namespace without a path' => [[self::FIXTURES => 'ui'], '@ui', null];
         yield 'missing' => [[self::FIXTURES], 'components/Missing.html.twig', null];
+    }
+
+    /**
+     * With sass-bundle compiling the directory, the .scss next to the class is
+     * the stylesheet, by its logical path: sass-bundle serves it as .css.
+     */
+    public function testLoadsTheSassStylesheetSassBundleCompiles(): void
+    {
+        $logger = new TestLogger();
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true, $logger, true, sassDirectories: [self::FIXTURES]))->resolve(Card::class);
+
+        $this->assertSame([
+            ['path' => 'Sass/Card/Card.scss', 'type' => 'css', 'priority' => 0, 'attributes' => [], 'source' => 'discovered'],
+        ], $metadata->assets);
+        $this->assertSame([], $metadata->problems);
+        $this->assertSame([], $logger->records);
+    }
+
+    /**
+     * Without the Sass integration nothing would compile the file, and
+     * AssetMapper would serve it as it is.
+     */
+    public function testLeavesOutASassStylesheetNothingCompiles(): void
+    {
+        $logger = new TestLogger();
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true, $logger, true))->resolve(Card::class);
+
+        $this->assertSame([], $metadata->assets);
+        $this->assertSame([
+            '"' . realpath(self::FIXTURES . '/Sass/Card/Card.scss') . '" next to the class is not loaded with the component: nothing compiles it. Install symfonycasts/sass-bundle 0.10 or later (composer require symfonycasts/sass-bundle) and keep "ux_sdc.sass" on: the bundle then has it compile the .scss files of "ux_sdc.ux_components_dir".',
+        ], $metadata->getProblemMessages());
+        $this->assertCount(1, $logger->recordsOf(LogLevel::WARNING));
+    }
+
+    /**
+     * The integration has sass-bundle compile ux_components_dir only.
+     */
+    public function testLeavesOutASassStylesheetOutsideTheDirectoriesSassBundleCompiles(): void
+    {
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true, sassDirectories: [self::UNRELATED_ROOT]))->resolve(Card::class);
+
+        $this->assertSame([], $metadata->assets);
+        $this->assertCount(1, $metadata->problems);
+        $this->assertSame(realpath(self::UNRELATED_ROOT), $metadata->problems[0]['context']['directories']);
+        $this->assertStringContainsString('symfonycasts_sass.root_sass', $metadata->getProblemMessages()[0]);
+    }
+
+    /**
+     * The .scss is the source the .css next to it most likely was compiled
+     * from: it wins, and the .css is reported.
+     */
+    public function testPrefersTheSassStylesheetOverACssOneOfTheSameName(): void
+    {
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true, sassDirectories: [self::FIXTURES]))->resolve(Both::class);
+
+        $this->assertSame(['Sass/Both/Both.scss'], array_column($metadata->assets, 'path'));
+        $this->assertSame([
+            '"' . realpath(self::FIXTURES . '/Sass/Both/Both.css') . '" next to the class is not loaded with the component: "' . realpath(self::FIXTURES . '/Sass/Both/Both.scss') . '" next to it is, compiled by sass-bundle. Remove one of the two.',
+        ], $metadata->getProblemMessages());
+    }
+
+    /**
+     * Without the integration, a .css of the same name is the stylesheet,
+     * whatever made it, and the .scss is its business.
+     */
+    public function testLoadsTheCssStylesheetNextToASassOneNothingCompiles(): void
+    {
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true))->resolve(Both::class);
+
+        $this->assertSame(['Sass/Both/Both.css'], array_column($metadata->assets, 'path'));
+        $this->assertSame([], $metadata->problems);
+    }
+
+    public function testLoadsTheSassStylesheetOfAnAnonymousComponent(): void
+    {
+        $withSass = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true, sassDirectories: [self::FIXTURES]))->resolveAnonymous('Sass/Toast.html.twig');
+        $withoutSass = (new ComponentMetadataResolver([self::FIXTURES], [self::FIXTURES], true))->resolveAnonymous('Sass/Toast.html.twig');
+
+        $this->assertSame([
+            ['path' => 'Sass/Toast.scss', 'type' => 'css', 'priority' => 0, 'attributes' => [], 'source' => 'discovered'],
+        ], $withSass->assets);
+        $this->assertSame([], $withSass->problems);
+
+        $this->assertSame([], $withoutSass->assets);
+        $this->assertStringContainsString('" next to the template is not loaded with the component: nothing compiles it.', $withoutSass->getProblemMessages()[0]);
     }
 
     /**

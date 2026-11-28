@@ -55,9 +55,10 @@
 
 ## Non-goals
 
-- **SCSS, TypeScript or any other compilation.** Compiling assets is AssetMapper's
-  job (or that of a dedicated bundle such as `symfonycasts/sass-bundle`). Compile
-  `Alert.scss` to `Alert.css` next to the class and discovery picks it up.
+- **Compiling assets.** Compiling is the job of AssetMapper and of dedicated
+  bundles. Sass is supported through `symfonycasts/sass-bundle`, which does the
+  compiling ([Sass stylesheets](assets.md#sass-stylesheets)); TypeScript and other
+  languages are not discovered next to a component.
 - **Bundling.** The bundle is a thin layer between TwigComponent and AssetMapper
   and does not build its own asset pipeline. It only lists the component scripts
   in AssetMapper's import map, so that their relative imports resolve

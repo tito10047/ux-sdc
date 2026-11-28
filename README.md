@@ -106,8 +106,8 @@ header. A page without an Alert gets neither.
 - [Installation](docs/installation.md) — requirements, the Flex recipe, manual setup
 - [Components](docs/components.md) — names, co-located files, templates, Stimulus
   controllers, where components can live, anonymous components
-- [Assets](docs/assets.md) — `#[AsSdcComponent]`, `#[Asset]`, ES modules, font and
-  image preloads, CSP nonces
+- [Assets](docs/assets.md) — `#[AsSdcComponent]`, `#[Asset]`, ES modules, Sass,
+  font and image preloads, CSP nonces
 - [Component icons](docs/icons.md) — SVG icons in the component's folder with
   symfony/ux-icons, `ux:sdc:icons:import` (experimental)
 - [Live Components and Turbo](docs/live-and-turbo.md) — the loader controller and

@@ -13,10 +13,12 @@ namespace Tito10047\UX\Sdc\DependencyInjection;
 
 use Nelmio\SecurityBundle\NelmioSecurityBundle;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
+use Symfony\Component\Config\Definition\ArrayNode;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Resource\FileExistenceResource;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Extension\ConfigurationExtensionInterface;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
@@ -66,6 +68,16 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
      */
     private const LEGACY_COMPONENTS_DIR_PARAMETER = 'app.ui_components.dir';
 
+    /**
+     * The directories whose `.scss` files sass-bundle compiles for the
+     * components, read by ComponentMetadataResolver and by
+     * AssetComponentCompilerPass for the build-time one. Empty without the
+     * Sass integration.
+     */
+    public const SASS_DIRECTORIES_PARAMETER = '.ux_sdc.sass_directories';
+
+    private const SASS_BUNDLE = 'Symfonycasts\SassBundle\SymfonycastsSassBundle';
+
     public function getAlias(): string
     {
         return 'ux_sdc';
@@ -87,6 +99,10 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
 
         $container->setParameter('ux_sdc.auto_discovery', $config['auto_discovery']);
         $container->setParameter('ux_sdc.ux_components_dir', $config['ux_components_dir']);
+        $container->setParameter(
+            self::SASS_DIRECTORIES_PARAMETER,
+            $this->isSassEnabled($container, $this->isConfigEnabled($container, $config['sass'])) ? [$config['ux_components_dir']] : [],
+        );
 
         // Read by StimulusControllerPathsCompilerPass, which adds the component
         // directory to the controller paths StimulusBundle resolved.
@@ -205,6 +221,11 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
         if ($uxComponentsDirExists && $this->excludesTemplatesFromAssetMap($container, $config)) {
             $assetMapper['excluded_patterns'] = [self::templateExclusionPattern($uxComponentsDir)];
         }
+        $sass = $uxComponentsDirExists && $this->isSassEnabled($container, self::isRawConfigEnabled($container, $config['sass'] ?? null));
+        if ($sass) {
+            $assetMapper['excluded_patterns'][] = self::globDirectory($uxComponentsDir) . '/{*/,}_*.scss';
+            $this->prependSassRoot($container, $uxComponentsDir);
+        }
         $container->prependExtensionConfig('framework', [
             'asset_mapper' => $assetMapper,
         ]);
@@ -266,6 +287,92 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 $subdir,
             ])
             ->addTag('console.command', ['command' => 'ux:sdc:icons:import']);
+    }
+
+    /**
+     * Whether the Sass integration is on: configured so, and sass-bundle there
+     * to do the compiling. Globs in `symfonycasts_sass.root_sass`, which the
+     * integration adds, arrived in sass-bundle 0.10 along with its
+     * SassFileHelper; an older version would hand the glob to Sass as a file
+     * name, so the integration stays off with it.
+     */
+    private function isSassEnabled(ContainerBuilder $container, bool $configured): bool
+    {
+        if (!$configured || !class_exists('Symfonycasts\\SassBundle\\SassFileHelper') || !$container->hasParameter('kernel.bundles')) {
+            return false;
+        }
+
+        /** @var array<string, class-string> $bundles */
+        $bundles = $container->getParameter('kernel.bundles');
+
+        return \in_array(self::SASS_BUNDLE, $bundles, true);
+    }
+
+    /**
+     * Whether an unprocessed `canBeDisabled()` node is on, as prepend() sees it:
+     * false, or an "enabled" key that is false, turns it off.
+     */
+    private static function isRawConfigEnabled(ContainerBuilder $container, mixed $node): bool
+    {
+        $node = $container->resolveEnvPlaceholders($node, true);
+
+        if (\is_array($node)) {
+            $node = $node['enabled'] ?? true;
+        }
+
+        return false !== $node;
+    }
+
+    /**
+     * Adds the .scss files of the component directory to the Sass roots of
+     * sass-bundle. `root_sass` is a list, so the application's own entries are
+     * kept next to it; its default (`assets/styles/app.scss`) applies only when
+     * no configuration sets the list, and is therefore added along with it when
+     * the application sets none.
+     */
+    private function prependSassRoot(ContainerBuilder $container, string $uxComponentsDir): void
+    {
+        $root = rtrim($uxComponentsDir, '/\\') . '/**/*.scss';
+        $roots = [$root];
+
+        $configured = false;
+        foreach ($container->getExtensionConfig('symfonycasts_sass') as $config) {
+            if (!isset($config['root_sass'])) {
+                continue;
+            }
+
+            $configured = true;
+            // sass-bundle rejects a root listed twice.
+            if (\in_array($root, (array) $config['root_sass'], true)) {
+                return;
+            }
+        }
+
+        if (!$configured) {
+            array_unshift($roots, ...$this->defaultSassRoots($container));
+        }
+
+        $container->prependExtensionConfig('symfonycasts_sass', ['root_sass' => $roots]);
+    }
+
+    /**
+     * The `root_sass` sass-bundle uses when no configuration sets it, read
+     * from its configuration tree.
+     *
+     * @return list<string>
+     */
+    private function defaultSassRoots(ContainerBuilder $container): array
+    {
+        $extension = $container->getExtension('symfonycasts_sass');
+        $configuration = $extension instanceof ConfigurationExtensionInterface ? $extension->getConfiguration([], $container) : null;
+        $tree = $configuration?->getConfigTreeBuilder()->buildTree();
+        $node = $tree instanceof ArrayNode ? ($tree->getChildren()['root_sass'] ?? null) : null;
+
+        if (null === $node || !$node->hasDefaultValue()) {
+            return [];
+        }
+
+        return array_values(array_filter((array) $node->getDefaultValue(), 'is_string'));
     }
 
     private function hasStimulusBundle(ContainerBuilder $container): bool
@@ -435,13 +542,23 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
      */
     private static function templateExclusionPattern(string $uxComponentsDir): string
     {
+        return self::globDirectory($uxComponentsDir) . '/*.twig';
+    }
+
+    /**
+     * The component directory as the start of an `excluded_patterns` glob,
+     * without a trailing slash; see templateExclusionPattern().
+     */
+    private static function globDirectory(string $uxComponentsDir): string
+    {
         $directory = realpath($uxComponentsDir);
         if (false === $directory) {
             $directory = $uxComponentsDir;
         }
 
         $directory = rtrim(str_replace('\\', '/', $directory), '/');
-        $directory = strtr($directory, [
+
+        return strtr($directory, [
             '*' => '\\*',
             '?' => '\\?',
             '{' => '\\{',
@@ -450,8 +567,6 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             ']' => '?',
             '%' => '%%',
         ]);
-
-        return $directory.'/*.twig';
     }
 
     /**
@@ -469,6 +584,7 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 '$logger' => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
                 '$debug' => '%kernel.debug%',
                 '$classesWithExplicitTemplate' => [],
+                '$sassDirectories' => '%' . self::SASS_DIRECTORIES_PARAMETER . '%',
             ])
             ->addTag('monolog.logger', ['channel' => 'ux_sdc']);
     }

@@ -25,6 +25,7 @@ For a class `Alert`, the bundle looks next to `Alert.php` for:
 |------|---------|
 | `Alert.html.twig` | the component template |
 | `Alert.css` | a stylesheet, added to `<head>` when the component renders |
+| `Alert.scss` | instead of `Alert.css`, with symfonycasts/sass-bundle installed: compiled by it (see [Sass stylesheets](assets.md#sass-stylesheets)) |
 | `Alert.js` | a [module script](assets.md#scripts-are-es-modules), added to `<head>` when the component renders |
 | `Alert_controller.js` | a Stimulus controller, loaded by StimulusBundle (see [Stimulus controllers](#stimulus-controllers)) |
 

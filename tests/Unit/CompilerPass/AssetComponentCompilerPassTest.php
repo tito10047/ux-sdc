@@ -368,10 +368,11 @@ final class AssetComponentCompilerPassTest extends TestCase
             'components/Notice.html.twig' => ['Notice'],
             'components/Panel/index.html.twig' => ['Panel', 'Panel:index'],
             'Acme/components/Button.html.twig' => ['Acme:components:Button'],
+            'Sass/Toast.html.twig' => ['Sass:Toast'],
         ], $container->getDefinition(ComponentInspector::class)->getArgument('$anonymousTemplates'), 'The template next to Alert belongs to the class, the one next to the HomepageAction controller to that class, Alert/_row.html.twig is a partial.');
 
         $map = require $this->cachePath;
-        $this->assertSame(['components/Notice.html.twig', 'Acme/components/Button.html.twig'], array_keys($map['anonymous']));
+        $this->assertSame(['components/Notice.html.twig', 'Acme/components/Button.html.twig', 'Sass/Toast.html.twig'], array_keys($map['anonymous']));
         $this->assertSame(['components/Notice.css', 'components/Notice.js'], array_column($map['anonymous']['components/Notice.html.twig']['assets'], 'path'));
         $this->assertSame([], $map['anonymous']['components/Notice.html.twig']['problems']);
         $this->assertSame('Alert/Alert.html.twig', $map['components'][Alert::class]['template']);

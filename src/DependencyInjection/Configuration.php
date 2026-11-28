@@ -39,6 +39,7 @@ final class Configuration implements ConfigurationInterface
                 ->end()
                 ->append($this->stimulusNode())
                 ->append($this->routingNode())
+                ->append($this->sassNode())
                 ->arrayNode('maker')
                     ->info('Defaults of make:sdc-component. Takes effect only with symfony/maker-bundle installed.')
                     ->addDefaultsIfNotSet()
@@ -125,6 +126,20 @@ final class Configuration implements ConfigurationInterface
         // canBeDisabled() only takes a description of its "enabled" node from Symfony 7.3 on.
         $node->find('enabled')
             ->info('Load those routes through the "ux_sdc" route import (resource: ., type: ux_sdc) and, on Symfony 7.4+, through "resource: routing.controllers". Off: the import loads nothing and the classes are left out of routing.controllers; an import of the directory the application writes itself still works.');
+
+        return $node;
+    }
+
+    private function sassNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('sass'))->getRootNode();
+        $node
+            ->info('Integration with symfonycasts/sass-bundle. Takes effect only with symfonycasts/sass-bundle 0.10+ installed and its bundle enabled. Accepts false as a shorthand for "enabled: false".')
+            ->canBeDisabled();
+
+        // canBeDisabled() only takes a description of its "enabled" node from Symfony 7.3 on.
+        $node->find('enabled')
+            ->info('Have sass-bundle compile the .scss files of ux_components_dir (added to symfonycasts_sass.root_sass, next to those of the application), keep the partials (_*.scss) out of the asset map, and load the Alert.scss next to a component like an Alert.css. Off: a .scss next to a component is not loaded.');
 
         return $node;
     }

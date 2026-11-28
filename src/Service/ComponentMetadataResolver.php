@@ -43,6 +43,10 @@ use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
  * template instead: the stylesheet and script named after the template, next
  * to it (`Alert/Alert.html.twig` → `Alert/Alert.css`, `Alert/Alert.js`).
  *
+ * The stylesheet may be Sass (`Alert.scss`) in a directory symfonycasts/sass-bundle
+ * compiles: it is loaded by its logical path, which sass-bundle serves as the
+ * compiled `.css`, and wins over an `Alert.css` next to it.
+ *
  * A component class gets the assets of the components it names with
  * #[Asset(component: …)] too, found by class or by component name.
  *
@@ -70,6 +74,11 @@ final class ComponentMetadataResolver
      * @var array<string, true>
      */
     private array $classesWithExplicitTemplate;
+
+    /**
+     * @var list<string> real path with a trailing directory separator
+     */
+    private array $sassDirectories;
 
     /**
      * Per-class resolution cache, deliberately kept for the lifetime of the
@@ -123,6 +132,7 @@ final class ComponentMetadataResolver
      * @param list<string>                   $classesWithExplicitTemplate component classes registered with an explicit template
      * @param array<string, string>          $componentClasses            component name => class, of the components Twig Components registered
      * @param array<string, string>          $anonymousComponents         component name => template, of the anonymous components
+     * @param list<string>                   $sassDirectories             directories whose `.scss` files symfonycasts/sass-bundle compiles (`ux_sdc.sass`); none: a `.scss` next to a component is not loaded
      */
     public function __construct(
         array $twigRoots,
@@ -133,9 +143,11 @@ final class ComponentMetadataResolver
         array $classesWithExplicitTemplate = [],
         private array $componentClasses = [],
         private array $anonymousComponents = [],
+        array $sassDirectories = [],
     ) {
         $this->twigRoots = self::normalizeRoots($twigRoots);
         $this->assetRoots = self::normalizeRoots($assetRoots);
+        $this->sassDirectories = array_column(self::normalizeRoots($sassDirectories), 0);
         $this->classesWithExplicitTemplate = array_fill_keys($classesWithExplicitTemplate, true);
     }
 
@@ -387,12 +399,16 @@ final class ComponentMetadataResolver
     {
         $assets = [];
 
-        foreach (['css', 'js'] as $ext) {
-            $path = $this->findCoLocatedAsset($basePath . '.' . $ext, $owner, $problems);
+        $paths = [
+            Asset::CSS => $this->findCoLocatedStylesheet($basePath, $owner, $problems),
+            Asset::JS => $this->findCoLocatedAsset($basePath . '.js', $owner, $problems),
+        ];
+
+        foreach ($paths as $type => $path) {
             if (null !== $path) {
                 $assets[] = [
                     'path' => $path,
-                    'type' => $ext,
+                    'type' => $type,
                     'priority' => 0,
                     'attributes' => [],
                     'source' => ComponentMetadata::SOURCE_DISCOVERED,
@@ -401,6 +417,65 @@ final class ComponentMetadataResolver
         }
 
         return $assets;
+    }
+
+    /**
+     * The `.scss` next to a component when sass-bundle compiles it, the `.css`
+     * otherwise.
+     *
+     * @param 'class'|'template' $owner
+     * @param list<SdcProblem>   $problems receives the reason a file that exists is left out
+     *
+     * @return string|null the AssetMapper logical path of the stylesheet
+     */
+    private function findCoLocatedStylesheet(string $basePath, string $owner, array &$problems): ?string
+    {
+        $scss = $basePath . '.scss';
+        $css = $basePath . '.css';
+
+        if (!file_exists($scss)) {
+            return $this->findCoLocatedAsset($css, $owner, $problems);
+        }
+
+        $realScss = realpath($scss) ?: $scss;
+        $next = 'class' === $owner ? 'next to the class' : 'next to the template';
+
+        if (!$this->isCompiledBySass($realScss)) {
+            // A .css of the same name is the stylesheet, whatever made it.
+            if (!file_exists($css)) {
+                $problems[] = [
+                    'message' => [] === $this->sassDirectories
+                        ? '"{file}" ' . $next . ' is not loaded with the component: nothing compiles it. Install symfonycasts/sass-bundle 0.10 or later (composer require symfonycasts/sass-bundle) and keep "ux_sdc.sass" on: the bundle then has it compile the .scss files of "ux_sdc.ux_components_dir".'
+                        : '"{file}" ' . $next . ' is not loaded with the component: sass-bundle compiles the .scss files of {directories} for it, and this one is outside. Move the component into the directory configured as "ux_sdc.ux_components_dir", or add the file to "symfonycasts_sass.root_sass" and reference it with #[Asset].',
+                    'context' => [
+                        'file' => $realScss,
+                        'directories' => implode(', ', array_map(static fn (string $directory): string => rtrim($directory, DIRECTORY_SEPARATOR), $this->sassDirectories)),
+                    ],
+                ];
+            }
+
+            return $this->findCoLocatedAsset($css, $owner, $problems);
+        }
+
+        if (file_exists($css)) {
+            $problems[] = [
+                'message' => '"{css}" ' . $next . ' is not loaded with the component: "{file}" next to it is, compiled by sass-bundle. Remove one of the two.',
+                'context' => ['css' => realpath($css) ?: $css, 'file' => $realScss],
+            ];
+        }
+
+        return $this->findCoLocatedAsset($scss, $owner, $problems);
+    }
+
+    private function isCompiledBySass(string $file): bool
+    {
+        foreach ($this->sassDirectories as $directory) {
+            if (str_starts_with($file, $directory)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
