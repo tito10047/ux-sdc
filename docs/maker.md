@@ -65,7 +65,7 @@ rules itself (`@layer components { … }`).
 | `--route-path=PATH` | Path of the page's route, instead of the one derived from the name. Implies `--action`. |
 | `--layout=TEMPLATE` | Template the page extends, instead of the one detected. Implies `--action`. |
 
-The maker needs `component_namespace`, and writes the PHP class where Composer's
+The maker needs `component_namespace` (set, or [derived from composer.json](configuration.md#component_namespace)), and writes the PHP class where Composer's
 PSR-4 mapping puts it and the other files into `ux_components_dir`. When the two
 do not point to the same directory — or `component_namespace` is not set, or
 Composer does not autoload it — it stops before writing anything and says which

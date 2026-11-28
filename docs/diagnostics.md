@@ -10,6 +10,14 @@ php bin/console debug:sdc
 ```
 
 ```
+ --------------------------- -------------------------
+  Component namespace         App\Component\
+  Component directory         src_component
+  Stimulus controller paths   assets/controllers
+                              src_component
+  render_component_assets()   templates/base.html.twig
+ --------------------------- -------------------------
+
  ---------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
   Component        Template                                CSS                        JS                  Preload                            Stimulus controller
  ---------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
@@ -34,8 +42,8 @@ also shows a cache that predates a file you just added.
 
 - `debug:sdc Alert` — only the components whose name or class contains `Alert`
   (any case); a single match is shown in detail: public paths, where each asset
-  was declared, the routes of the controllers next to the class. No match exits
-  with 1.
+  was declared, the routes of the controllers next to the class, and its
+  [icons](#icons). No match exits with 1.
 - `--format=json` — the same, for scripts and tools (see below).
 - `--strict` — exits with 1 when there is a problem, for a CI step. Without it,
   like every `debug:*` command, it exits with 0. A later release may add checks,
@@ -49,11 +57,88 @@ symfony/ux-icons, shows that service, marked `(renderer)`, and has no template
 to miss. `debug:twig-component` complements the command with the props and hooks
 of a component.
 
+### The setup
+
+The header shows what the bundle works with, which no component shows:
+
+- **Component namespace** — `component_namespace`, marked `(from composer.json)`
+  when it was [derived](configuration.md#component_namespace), `none (turned off)`
+  for `component_namespace: false`;
+- **Component directory** — `ux_components_dir`;
+- **Stimulus controller paths** — the directories StimulusBundle finds controllers
+  in, the component directory among them;
+- **`render_component_assets()`** — the templates that call it.
+
+It flags (⚠), as problems of the setup — listed under *Setup*, counted with the
+others and failing `--strict` like them, whatever component is asked for:
+
+- no component namespace: the classes of the component directory are not
+  registered as services, their templates get no `controller` variable, and their
+  routes are not loaded — the bundle then only serves anonymous components;
+- a component directory that does not exist;
+- no template that calls `render_component_assets()`, so no page gets the CSS and
+  JS of its components. The check is static: the templates of every Twig path
+  inside the project (not in `vendor/`) are read, and a template counts when it
+  calls the function, not when it only names it in a comment or a string. A
+  layout that comes from a bundle is not seen; at runtime, the bundle also logs
+  a page that renders components without the placeholder (see [Logs](#logs));
+- a component directory that holds `*_controller.js` files but is not a Stimulus
+  controller path (with `stimulus: false`).
+
+#### Are the Stimulus controllers of the components registered?
+
+`debug:config stimulus` lists `assets/controllers` only, also when everything
+works: the bundle adds the component directory to the paths of StimulusBundle's
+controllers map, not to the `stimulus` configuration, so that it does not replace
+the default `controller_paths` of an application without
+`config/packages/stimulus.yaml`. To check the registration:
+
+- *Stimulus controller paths* in the header of `debug:sdc`, or
+  `setup.stimulus_controller_paths` of `--format=json`, lists the component
+  directory;
+- the *Stimulus controller* column shows the controller of each component, flagged
+  (⚠) when the template uses `{{ controller }}` and StimulusBundle has no
+  controller of that name; `stimulus_controller.registered` of `--format=json` is
+  `true` for a controller StimulusBundle has;
+- `php bin/console debug:asset-map` lists the `*_controller.js` files of the
+  component directory.
+
+### Icons
+
+With [component icons](icons.md) on, the detail of a component lists, under
+*Icons*, the SVG files next to its template with the `sdc:` name each goes by in
+ux-icons (the name to use where a bare name does not work, such as a prop), the
+files its template does not use, and the bare names its template uses without a
+file:
+
+```
+  Icons   arrow → sdc:ui:alert:arrow
+          star → sdc:ui:alert:star (no file: the global icon)
+          ⚠ warning → sdc:ui:alert:warning (no file)
+          old → sdc:ui:alert:old (not used by the template)
+```
+
+A bare name without a file renders the global icon of that name with
+`fallback_to_global` on; it is flagged only when there is none (or the fallback
+is off), since it would render as "Icon not found". So is a file whose name is
+no valid icon name (`Arrow.svg`). The names are those of the compiled template:
+a name that is not a constant — `ux_icon(icon)`, an icon passed to another
+component as a prop — is only known on render, and is not checked.
+
 ### JSON output
 
 ```json
 {
     "metadata_cache": true,
+    "setup": {
+        "component_namespace": "App\\Component\\",
+        "component_namespace_source": "composer.json",
+        "ux_components_dir": "/app/src_component",
+        "ux_components_dir_exists": true,
+        "stimulus_controller_paths": ["/app/assets/controllers", "/app/src_component"],
+        "render_component_assets": ["templates/base.html.twig"],
+        "problems": []
+    },
     "components": [
         {
             "name": "UI:Alert:Alert",
@@ -64,6 +149,9 @@ of a component.
             ],
             "stimulus_controller": {"name": "UI--Alert--Alert", "set_by_component": false, "used": true, "registered": true},
             "routes": [],
+            "icons": [
+                {"name": "arrow", "full_name": "sdc:ui:alert:arrow", "file": "UI/Alert/arrow.svg", "used": true, "global": null}
+            ],
             "problems": []
         }
     ]
@@ -71,6 +159,10 @@ of a component.
 ```
 
 - `metadata_cache` — whether the metadata comes from the build-time cache.
+- `setup` — [the setup](#the-setup): `component_namespace_source` is `config`,
+  `composer.json` or `null` (no namespace); `stimulus_controller_paths` is `null`
+  without StimulusBundle; `render_component_assets` lists the templates that call
+  it, relative to the project; `problems` those of the setup.
 - `class` — `null` for an anonymous component.
 - `template.origin` — `co-located`, `explicit` (named by the registration),
   `method` (`template_from_method`; `name` is the method), `default` (the one
@@ -87,6 +179,12 @@ of a component.
   StimulusBundle `registered` a controller of that name (`null` without
   StimulusBundle).
 - `routes` — `{name, path}` of the controllers in the namespace of the class.
+- `icons` — `null` for a template outside the component directory, or without
+  component icons; otherwise each icon: `name` as the template writes it,
+  `full_name` its `sdc:` name (`null` for a file whose name is no icon name),
+  `file` relative to `ux_components_dir` (`null` for a name used without a
+  file), whether the template `used` it (`null` when it does not compile), and
+  for a name without a file whether it is a `global` icon.
 - `problems` — one message per problem, as in the text output.
 
 ## Logs

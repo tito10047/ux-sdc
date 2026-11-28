@@ -53,7 +53,7 @@ Every component icon also has a full name, `sdc:<component folder>:<icon>`, whic
 {{ ux_icon('sdc:form:text-input:eye') }}
 ```
 
-A full name is prefixed, so it is used as written, without the rewrite. `ux:sdc:icons:import` prints it after importing. Keep in mind:
+A full name is prefixed, so it is used as written, without the rewrite. `ux:sdc:icons:import` prints it after importing, and `debug:sdc Alert` lists the full name of every icon of the component, with the bare names its template uses without a file (see [Diagnostics](diagnostics.md#icons)). Keep in mind:
 
 - The name follows the folder: renaming or moving `Alert/` changes it, and templates that borrow its icons must change with it. An icon several components share is usually better in the global `assets/icons/`.
 - With `fallback_to_global: true`, a full name whose file is missing (`sdc:alert:arrow` when Alert has no `arrow.svg`) renders the global `arrow`, the same as the bare name inside Alert would.

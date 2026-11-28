@@ -25,12 +25,18 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Tito10047\UX\Sdc\Attribute\Asset;
 use Tito10047\UX\Sdc\Debug\ComponentInspector;
 use Tito10047\UX\Sdc\Debug\ComponentReport;
+use Tito10047\UX\Sdc\Debug\SetupInspector;
+use Tito10047\UX\Sdc\Debug\SetupReport;
 use Tito10047\UX\Sdc\Service\ComponentMetadata;
 
 /**
  * Shows what the bundle adds to each component — template, CSS, JS, preloaded
- * fonts and images, Stimulus controller, routes — and what keeps any of it
- * from loading. Anonymous components are listed too, with the assets next to
+ * fonts and images, Stimulus controller, routes, icons — and what keeps any of
+ * it from loading. A header shows the setup of the bundle itself: the
+ * component namespace and where it comes from, the Stimulus controller paths
+ * (which `debug:config stimulus` does not show), and the templates that call
+ * render_component_assets(); what keeps the bundle from doing anything at all
+ * is flagged there. Anonymous components are listed too, with the assets next to
  * their template.
  *
  * It complements `debug:twig-component`, which shows the props and hooks of a
@@ -52,6 +58,7 @@ final class DebugSdcCommand extends Command
 
     public function __construct(
         private readonly ComponentInspector $inspector,
+        private readonly SetupInspector $setupInspector,
     ) {
         parent::__construct();
     }
@@ -70,6 +77,13 @@ final class DebugSdcCommand extends Command
                 images with their public paths, the Stimulus controller and the routes of the controllers next to the class.
                 Anonymous components (a template without a class) are marked <comment>(anonymous)</comment>.
                 It flags (<fg=yellow>⚠</>) what keeps a part of a component from loading.
+
+                The header shows the setup of the bundle: the component namespace (configured, or
+                derived from the PSR-4 autoloading of composer.json), the component directory, the
+                directories StimulusBundle finds controllers in (the component directory is added to
+                them by the bundle, so <info>debug:config stimulus</info> does not list it), and the templates
+                that call <info>render_component_assets()</info>. What keeps the bundle from doing anything
+                is flagged as a problem too.
 
                   <info>php %command.full_name%</info>
 
@@ -108,6 +122,7 @@ final class DebugSdcCommand extends Command
         }
 
         $components = $this->inspector->listComponents();
+        $setup = $this->setupInspector->inspect();
 
         $name = $input->getArgument('name');
         if (\is_string($name)) {
@@ -126,14 +141,22 @@ final class DebugSdcCommand extends Command
         }
 
         if ('json' === $format) {
-            $this->renderJson($output, $reports);
-        } elseif (\is_string($name) && 1 === \count($reports)) {
-            $this->renderDetail($io, $reports[0]);
+            $this->renderJson($output, $setup, $reports);
         } else {
-            $this->renderList($io, $reports);
+            $this->renderSetup($io, $setup);
+
+            if (\is_string($name) && 1 === \count($reports)) {
+                $this->renderDetail($io, $setup, $reports[0]);
+            } else {
+                $this->renderList($io, $setup, $reports);
+            }
         }
 
         if ($input->getOption('strict')) {
+            if ([] !== $setup->problems) {
+                return Command::FAILURE;
+            }
+
             foreach ($reports as $report) {
                 if ([] !== $report->problems) {
                     return Command::FAILURE;
@@ -172,7 +195,7 @@ final class DebugSdcCommand extends Command
     /**
      * @param list<ComponentReport> $reports
      */
-    private function renderList(SymfonyStyle $io, array $reports): void
+    private function renderList(SymfonyStyle $io, SetupReport $setup, array $reports): void
     {
         $rows = [];
         foreach ($reports as $report) {
@@ -188,10 +211,10 @@ final class DebugSdcCommand extends Command
 
         $io->table(['Component', 'Template', 'CSS', 'JS', 'Preload', 'Stimulus controller'], $rows);
 
-        $this->renderSummary($io, $reports);
+        $this->renderSummary($io, $setup, $reports);
     }
 
-    private function renderDetail(SymfonyStyle $io, ComponentReport $report): void
+    private function renderDetail(SymfonyStyle $io, SetupReport $setup, ComponentReport $report): void
     {
         $routes = array_map(
             static fn (array $route): string => OutputFormatter::escape(\sprintf('%s (%s)', $route['name'], $route['path'])),
@@ -207,9 +230,39 @@ final class DebugSdcCommand extends Command
             ['Preload', $this->formatAssets($report, [Asset::FONT, Asset::IMAGE], true)],
             ['Stimulus controller', $this->formatStimulusController($report, true)],
             ['Routes', [] === $routes ? '-' : implode("\n", $routes)],
+            ['Icons', $this->formatIcons($report)],
         ]);
 
-        $this->renderSummary($io, [$report]);
+        $this->renderSummary($io, $setup, [$report]);
+    }
+
+    /**
+     * The setup of the bundle, which no component shows.
+     */
+    private function renderSetup(SymfonyStyle $io, SetupReport $setup): void
+    {
+        $namespace = match ($setup->componentNamespaceSource) {
+            SetupReport::NAMESPACE_FROM_COMPOSER => OutputFormatter::escape((string) $setup->componentNamespace) . ' <comment>(from composer.json)</comment>',
+            SetupReport::NAMESPACE_FROM_CONFIG => null === $setup->componentNamespace ? '<comment>none (turned off)</comment>' : OutputFormatter::escape($setup->componentNamespace),
+            default => self::PROBLEM . '<comment>none</comment>',
+        };
+
+        $stimulus = null === $setup->stimulusControllerPaths
+            ? '<comment>not known without StimulusBundle</comment>'
+            : ([] === $setup->stimulusControllerPaths ? '-' : implode("\n", array_map(fn (string $path): string => OutputFormatter::escape($this->setupInspector->relative($path)), $setup->stimulusControllerPaths)));
+
+        $templates = match (true) {
+            null === $setup->placeholderTemplates => '<comment>not checked</comment>',
+            [] === $setup->placeholderTemplates => self::PROBLEM . '<comment>none</comment>',
+            default => implode("\n", array_map(OutputFormatter::escape(...), $setup->placeholderTemplates)),
+        };
+
+        $io->definitionList(
+            ['Component namespace' => $namespace],
+            ['Component directory' => ($setup->componentsDirExists ? '' : self::PROBLEM) . OutputFormatter::escape($this->setupInspector->relative($setup->componentsDir)) . ($setup->componentsDirExists ? '' : ' <comment>(does not exist)</comment>')],
+            ['Stimulus controller paths' => $stimulus],
+            ['render_component_assets()' => $templates],
+        );
     }
 
     /**
@@ -217,13 +270,19 @@ final class DebugSdcCommand extends Command
      *
      * @param list<ComponentReport> $reports
      */
-    private function renderSummary(SymfonyStyle $io, array $reports): void
+    private function renderSummary(SymfonyStyle $io, SetupReport $setup, array $reports): void
     {
         $io->comment($this->inspector->usesMetadataCache()
             ? 'Metadata from the build-time cache ("ux_sdc.metadata_cache" on): a file added next to a class or an anonymous component template needs "bin/console cache:clear".'
             : 'Metadata resolved from the files next to each class or anonymous component template ("ux_sdc.metadata_cache" off).');
 
         $count = 0;
+        if ([] !== $setup->problems) {
+            $io->section('Setup');
+            $io->listing(array_map(OutputFormatter::escape(...), $setup->problems));
+            $count += \count($setup->problems);
+        }
+
         foreach ($reports as $report) {
             if ([] === $report->problems) {
                 continue;
@@ -246,11 +305,12 @@ final class DebugSdcCommand extends Command
     /**
      * @param list<ComponentReport> $reports
      */
-    private function renderJson(OutputInterface $output, array $reports): void
+    private function renderJson(OutputInterface $output, SetupReport $setup, array $reports): void
     {
         $output->writeln(json_encode(
             [
                 'metadata_cache' => $this->inspector->usesMetadataCache(),
+                'setup' => $setup->toArray(),
                 'components' => array_map(static fn (ComponentReport $report): array => $report->toArray(), $reports),
             ],
             \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR,
@@ -285,6 +345,35 @@ final class DebugSdcCommand extends Command
             } elseif (ComponentMetadata::SOURCE_DISCOVERED !== $asset['source']) {
                 $line .= \sprintf(' <comment>(%s)</comment>', $asset['source']);
             }
+
+            $lines[] = $line;
+        }
+
+        return [] === $lines ? '-' : implode("\n", $lines);
+    }
+
+    /**
+     * Each icon with its `sdc:` name and file, flagged when the template uses a
+     * name that has neither a file nor a global icon.
+     */
+    private function formatIcons(ComponentReport $report): string
+    {
+        if (null === $report->icons) {
+            return '-';
+        }
+
+        $lines = [];
+        foreach ($report->icons as $icon) {
+            $line = (null === $icon['file'] && !$icon['global']) || null === $icon['full_name'] ? self::PROBLEM : '';
+            $line .= OutputFormatter::escape($icon['name']);
+            if (null !== $icon['full_name']) {
+                $line .= ' → ' . OutputFormatter::escape($icon['full_name']);
+            }
+            $line .= match (true) {
+                null === $icon['file'] => $icon['global'] ? ' <comment>(no file: the global icon)</comment>' : ' <comment>(no file)</comment>',
+                false === $icon['used'] => ' <comment>(not used by the template)</comment>',
+                default => '',
+            };
 
             $lines[] = $line;
         }
