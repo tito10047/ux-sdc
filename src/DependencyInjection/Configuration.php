@@ -94,6 +94,18 @@ final class Configuration implements ConfigurationInterface
         $node->find('enabled')
             ->info('Add ux_components_dir to the Stimulus controller paths, next to those of the application (assets/controllers by default), so that a *_controller.js next to a component is registered as a controller.');
 
+        $node
+            ->children()
+                ->booleanNode('lowercase_names')
+                    ->defaultFalse()
+                    ->info('Register the controllers of ux_components_dir under a lowercase name (UI/Alert/Alert_controller.js as "ui--alert--alert" instead of "UI--Alert--Alert") and set {{ controller }} to it, so that Stimulus calls their ...ValueChanged() callbacks and names their outlet properties as usual. Takes effect only with StimulusBundle on AssetMapper. Changes the name of every component controller: update the names written by hand (anonymous components, outlets, CSS selectors), and run cache:clear after changing it.')
+                ->end()
+                ->booleanNode('attach_loader')
+                    ->defaultTrue()
+                    ->info('Attach the loader controller, which adds the assets of components arriving with a Live Component re-render or a Turbo Frame/Stream, to the <body> of every page with the render_component_assets() placeholder. Off: attach it yourself, <body {{ stimulus_controller(sdc_loader_controller) }}>. Takes effect only with StimulusBundle installed.')
+                ->end()
+            ->end();
+
         return $node;
     }
 

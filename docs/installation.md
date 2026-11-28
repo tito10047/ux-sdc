@@ -35,25 +35,22 @@ available — and with contrib recipes allowed
   `templates/base.html.twig`, and removes it again with `composer remove` (see
   [Removing the bundle](#removing-the-bundle) for what it does not remove).
 
-Flex also enables the bundle's loader controller in `assets/controllers.json`.
-Two steps are left to you, and the recipe prints them:
+Flex also enables the bundle's loader controller in `assets/controllers.json`,
+which the bundle attaches to `<body>` by itself (see
+[The loader controller](live-and-turbo.md#the-loader-controller)). One step is
+left to you, and the recipe prints it: map the namespace to the directory in
+`composer.json`, then run `composer dump-autoload`:
 
-1. Map the namespace to the directory in `composer.json`, then run
-   `composer dump-autoload`:
-
-   ```json
-   {
-       "autoload": {
-           "psr-4": {
-               "App\\": "src/",
-               "App\\Component\\": "src_component/"
-           }
-       }
-   }
-   ```
-
-2. Only for Live Components, Turbo Frames or Turbo Streams: attach the loader
-   controller to `<body>`, see [The loader controller](live-and-turbo.md#the-loader-controller).
+```json
+{
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/",
+            "App\\Component\\": "src_component/"
+        }
+    }
+}
+```
 
 Then [create a component](components.md), or let
 [`make:sdc-component`](maker.md) do it.
@@ -114,7 +111,8 @@ application's own. The recipe puts it inside `{% block javascripts %}`, next to
 the import map; a template that overrides that block keeps it with
 `{{ parent() }}`, as it has to for the import map anyway.
 
-For Live Components and Turbo, also add the loader controller to `<body>` — see
+For Live Components and Turbo, also enable the loader controller in
+`assets/controllers.json`; the bundle attaches it to `<body>` — see
 [The loader controller](live-and-turbo.md#the-loader-controller).
 
 **5. Import the routes of the component directory**, for `#[Route]` controllers
@@ -143,16 +141,12 @@ options.
 
 `composer remove tito10047/ux-sdc` undoes what the recipe did, not what you added
 by hand. Once the bundle is gone, Twig no longer knows its functions and
-variables, and every page that still uses one fails to render. The usual one is
-the loader controller on `<body>`, which the recipe never adds:
-
-```text
-Variable "sdc_loader_controller" does not exist.
-```
+variables, and every page that still uses one fails to render.
 
 Before removing the bundle, take out of your templates:
 
-- `{{ stimulus_controller(sdc_loader_controller) }}` on `<body>`;
+- `{{ stimulus_controller(sdc_loader_controller) }}`, if you attached the loader
+  controller yourself (`Variable "sdc_loader_controller" does not exist.`);
 - `{{ render_component_assets() }}`, if you added it yourself rather than the
   recipe (`Unknown "render_component_assets" function`);
 - the components in `ux_components_dir`, or move them to plain Twig components:

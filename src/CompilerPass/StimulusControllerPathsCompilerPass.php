@@ -16,6 +16,10 @@ use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
+use Symfony\Component\DependencyInjection\Reference;
+use Symfony\UX\StimulusBundle\AssetMapper\ControllersMapGenerator;
+use Tito10047\UX\Sdc\Service\StimulusControllerNameResolver;
+use Tito10047\UX\Sdc\Stimulus\ComponentControllersMapGenerator;
 
 /**
  * Registers the component directory as a Stimulus controller path.
@@ -35,6 +39,12 @@ use Symfony\Component\DependencyInjection\Exception\LogicException;
  * looked up by name, so that a future change fails loudly here rather than
  * handing the component directory to a different argument.
  *
+ * With `ux_sdc.stimulus.lowercase_names`, it also decorates the generator with
+ * ComponentControllersMapGenerator and has StimulusControllerNameResolver
+ * lowercase `{{ controller }}` — both or neither: without the generator (no
+ * StimulusBundle, or no AssetMapper) nothing would register the lowercase
+ * name, so `{{ controller }}` keeps the case.
+ *
  * @internal
  */
 final class StimulusControllerPathsCompilerPass implements CompilerPassInterface
@@ -44,16 +54,17 @@ final class StimulusControllerPathsCompilerPass implements CompilerPassInterface
      */
     public const ENABLED_PARAMETER = '.ux_sdc.stimulus.enabled';
 
+    /**
+     * `ux_sdc.stimulus.lowercase_names`; a build parameter as well.
+     */
+    public const LOWERCASE_NAMES_PARAMETER = '.ux_sdc.stimulus.lowercase_names';
+
     private const COMPONENTS_DIR_PARAMETER = 'ux_sdc.ux_components_dir';
     private const CONTROLLERS_MAP_GENERATOR = 'stimulus.asset_mapper.controllers_map_generator';
     private const CONTROLLER_PATHS_ARGUMENT = 'controllerPaths';
 
     public function process(ContainerBuilder $container): void
     {
-        if (!$container->hasParameter(self::ENABLED_PARAMETER) || true !== $container->getParameter(self::ENABLED_PARAMETER)) {
-            return;
-        }
-
         // Absent without StimulusBundle, and removed by StimulusBundle itself
         // when AssetMapper is not available.
         if (!$container->hasDefinition(self::CONTROLLERS_MAP_GENERATOR)) {
@@ -66,6 +77,16 @@ final class StimulusControllerPathsCompilerPass implements CompilerPassInterface
         }
 
         $resolvedComponentsDir = $this->resolvePath($container, $componentsDir);
+
+        // Independent of "enabled": an application that lists the directory in
+        // "stimulus.controller_paths" itself gets the lowercase names as well.
+        if ($container->hasParameter(self::LOWERCASE_NAMES_PARAMETER) && true === $container->getParameter(self::LOWERCASE_NAMES_PARAMETER)) {
+            $this->lowercaseComponentControllers($container, $resolvedComponentsDir);
+        }
+
+        if (!$container->hasParameter(self::ENABLED_PARAMETER) || true !== $container->getParameter(self::ENABLED_PARAMETER)) {
+            return;
+        }
 
         // The generator hands its paths to Finder::in(), which throws on a
         // missing directory, so one that does not exist yet would break every
@@ -94,6 +115,28 @@ final class StimulusControllerPathsCompilerPass implements CompilerPassInterface
         // with the other paths, exactly as if the application had listed it.
         $controllerPaths[] = $componentsDir;
         $definition->replaceArgument($argument, $controllerPaths);
+    }
+
+    private function lowercaseComponentControllers(ContainerBuilder $container, string $resolvedComponentsDir): void
+    {
+        // StimulusBundle removes the generator without AssetMapper, possibly
+        // after this pass has run.
+        if (!$container->hasDefinition('asset_mapper')) {
+            return;
+        }
+
+        $class = $container->getParameterBag()->resolveValue($container->getDefinition(self::CONTROLLERS_MAP_GENERATOR)->getClass());
+        if (!\is_string($class) || !is_a($class, ControllersMapGenerator::class, true) || (new \ReflectionClass(ControllersMapGenerator::class))->isFinal()) {
+            throw new LogicException(\sprintf('UX SDC cannot register the Stimulus controllers of the component directory in lowercase: the "%s" service of this StimulusBundle version is not supported (it is not an extendable "%s"). Set "ux_sdc.stimulus.lowercase_names: false".', self::CONTROLLERS_MAP_GENERATOR, ControllersMapGenerator::class));
+        }
+
+        $container->register(ComponentControllersMapGenerator::class, ComponentControllersMapGenerator::class)
+            ->setDecoratedService(self::CONTROLLERS_MAP_GENERATOR)
+            ->setArguments([new Reference('.inner'), $resolvedComponentsDir]);
+
+        if ($container->hasDefinition(StimulusControllerNameResolver::class)) {
+            $container->getDefinition(StimulusControllerNameResolver::class)->setArgument('$lowercase', true);
+        }
     }
 
     /**

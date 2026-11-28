@@ -76,6 +76,7 @@ final class MakeSdcComponent extends AbstractMaker
      * @param bool                    $routing        "ux_sdc.routing.enabled": whether the bundle loads the routes of the component directory
      * @param bool                    $stimulusBundle whether StimulusBundle is installed: the template of a component with a Stimulus controller calls its stimulus_controller()
      * @param string|null             $configDir      the configuration directory of the application, where the Flex recipe of the bundle adds the route import; null to not look for it
+     * @param bool                    $lowercaseControllerNames "ux_sdc.stimulus.lowercase_names": whether the controller is registered under a lowercase name, which the comment of the generated controller tells
      */
     public function __construct(
         private string $uxComponentsDir,
@@ -84,6 +85,7 @@ final class MakeSdcComponent extends AbstractMaker
         private bool $routing = true,
         private bool $stimulusBundle = true,
         private ?string $configDir = null,
+        private bool $lowercaseControllerNames = false,
     ) {
     }
 
@@ -235,6 +237,7 @@ EOF
                 self::SKELETON_DIR.'/controller.tpl.php',
                 [
                     'component_name' => $componentName,
+                    'lowercase_name' => $this->lowercaseControllerNames,
                 ]
             );
         }

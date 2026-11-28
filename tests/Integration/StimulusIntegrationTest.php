@@ -24,6 +24,7 @@ use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Page\PageActi
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Stimulus\Plain\Plain;
 use Tito10047\UX\Sdc\Tests\Integration\Fixtures\OutsideNamespace\OutsideComponent;
 use Twig\Environment;
+use Twig\Error\SyntaxError;
 
 /**
  * The `controller` template variable, set by the render listeners for every
@@ -94,6 +95,83 @@ class StimulusIntegrationTest extends IntegrationTestCase
         foreach (['stimulus_plain', 'stimulus_date_picker'] as $component) {
             $this->assertContains($this->render($component), $registered);
         }
+    }
+
+    /**
+     * `ux_sdc.stimulus.lowercase_names`: StimulusBundle registers the component
+     * controllers under the lowercase name, and `{{ controller }}` is that name,
+     * for every way it is set (the compiled loader: StimulusControllerPathsIntegrationTest).
+     */
+    #[DataProvider('provideMetadataCache')]
+    public function testLowercaseNamesOnBothSides(bool $metadataCache): void
+    {
+        if (!class_exists(ControllersMapGenerator::class)) {
+            self::markTestSkipped('symfony/stimulus-bundle is not installed.');
+        }
+
+        self::bootKernel(['configs' => ['metadata_cache' => $metadataCache, 'stimulus' => ['lowercase_names' => true]]]);
+
+        $generator = self::getContainer()->get('stimulus.asset_mapper.controllers_map_generator');
+        $this->assertInstanceOf(ControllersMapGenerator::class, $generator);
+        $registered = array_keys($generator->getControllersMap());
+
+        $this->assertContains('stimulus--plain--plain', $registered);
+        $this->assertContains('stimulus--date-picker--date-picker', $registered);
+        $this->assertNotContains('Stimulus--Plain--Plain', $registered);
+
+        $this->assertSame('stimulus--plain--plain', $this->render('stimulus_plain'));
+        $this->assertSame('stimulus--date-picker--date-picker', $this->render('stimulus_date_picker'));
+        $this->assertSame('stimulus--host|stimulus--plain--plain', $this->render('stimulus_host'));
+        // The Stimulus trait names it the same way.
+        $this->assertSame('stimuluscomponent', $this->render('stimulus_component'));
+    }
+
+    public function testLowercaseNamesForAPageController(): void
+    {
+        self::bootKernel(['configs' => ['stimulus' => ['lowercase_names' => true]]]);
+
+        /** @var EventDispatcherInterface $dispatcher */
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        $controller = new PageAction();
+
+        $dispatcher->dispatch(
+            new ControllerEvent(self::$kernel, $controller, new Request(), HttpKernelInterface::MAIN_REQUEST),
+            KernelEvents::CONTROLLER,
+        );
+
+        $this->assertSame(
+            class_exists(ControllersMapGenerator::class) ? 'stimulus--page--pageaction' : 'Stimulus--Page--PageAction',
+            $controller->getController(),
+        );
+    }
+
+    /**
+     * A target or an action on a nested component: `data-{{ controller }}-target`
+     * is no attribute name in the `<twig:…>` syntax, the spread Stimulus
+     * helpers are (docs/components.md).
+     */
+    public function testNestedComponentGetsTargetAndActionThroughSpread(): void
+    {
+        if (!class_exists(ControllersMapGenerator::class)) {
+            self::markTestSkipped('symfony/stimulus-bundle is not installed.');
+        }
+
+        self::bootKernel();
+
+        /** @var ComponentRendererInterface $renderer */
+        $renderer = self::getContainer()->get('ux.twig_component.component_renderer');
+        $html = $renderer->createAndRender('stimulus_controls');
+
+        $this->assertMatchesRegularExpression('~<div\s+data-controller="Stimulus--Controls">~', $html);
+        $this->assertMatchesRegularExpression('~<button\s+data-Stimulus--Controls-target="resign" data-action="Stimulus--Controls#arm" type="button">Resign</button>~', $html);
+
+        /** @var Environment $twig */
+        $twig = self::getContainer()->get('twig');
+
+        $this->expectException(SyntaxError::class);
+        $this->expectExceptionMessage('Expected attribute name when parsing the "<twig:stimulus_button" syntax');
+
+        $twig->createTemplate('<twig:stimulus_button data-{{ controller }}-target="resign">Resign</twig:stimulus_button>');
     }
 
     /**
@@ -174,11 +252,14 @@ class StimulusIntegrationTest extends IntegrationTestCase
             }
 
             /**
+             * @param array<string, mixed> $configs
+             *
              * @return array{string, string}
              */
-            public function renderMountedAndHydrated(bool $metadataCache): array
+            public function renderMountedAndHydrated(bool $metadataCache, array $configs = []): array
             {
-                self::bootKernel(['configs' => ['metadata_cache' => $metadataCache]]);
+                self::ensureKernelShutdown();
+                self::bootKernel(['configs' => ['metadata_cache' => $metadataCache] + $configs]);
 
                 /** @var ComponentRendererInterface $renderer */
                 $renderer = self::getContainer()->get('ux.twig_component.component_renderer');
@@ -191,6 +272,7 @@ class StimulusIntegrationTest extends IntegrationTestCase
         };
 
         $this->assertSame(['Stimulus--LivePlain', 'Stimulus--LivePlain'], $testCase->renderMountedAndHydrated($metadataCache));
+        $this->assertSame(['stimulus--liveplain', 'stimulus--liveplain'], $testCase->renderMountedAndHydrated($metadataCache, ['stimulus' => ['lowercase_names' => true]]));
     }
 
     /**

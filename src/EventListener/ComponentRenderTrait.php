@@ -27,6 +27,12 @@ trait ComponentRenderTrait
     {
         if ($component instanceof ComponentNamespaceInterface && null !== $this->componentNamespace) {
             $component->setComponentNamespace($this->componentNamespace);
+
+            // The Stimulus trait, not part of the interface: an implementation
+            // of its own names its controller itself.
+            if (method_exists($component, 'setStimulusControllerNameResolver')) {
+                $component->setStimulusControllerNameResolver($this->controllerNameResolver);
+            }
         }
     }
 

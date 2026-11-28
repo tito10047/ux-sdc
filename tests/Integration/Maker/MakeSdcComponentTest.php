@@ -176,6 +176,50 @@ class MakeSdcComponentTest extends IntegrationTestCase
     }
 
     /**
+     * With `ux_sdc.stimulus.lowercase_names` the name is lowercase on both
+     * sides, and the comment about capitals is left out.
+     */
+    public function testGeneratedComponentWithLowercaseControllerNames(): void
+    {
+        if (!self::hasStimulusBundle()) {
+            self::markTestSkipped('symfony/stimulus-bundle is not installed; testStimulusOptionNeedsStimulusBundle covers its absence.');
+        }
+
+        $configs = ['configs' => ['stimulus' => ['lowercase_names' => true]]];
+        self::bootKernel($configs);
+        $tester = new CommandTester((new Application(self::$kernel))->find('make:sdc-component'));
+        $tester->execute(['name' => 'UI:Alert', '--stimulus' => true], ['interactive' => false]);
+        $tester->assertCommandIsSuccessful();
+
+        $baseDir = self::getContainer()->getParameter('ux_sdc.ux_components_dir');
+        $this->assertIsString($baseDir);
+        $this->assertStringStartsWith(<<<'JS'
+            import { Controller } from '@hotwired/stimulus';
+
+            /*
+             * The controller of Alert, attached to it by
+             * {{ stimulus_controller(controller) }} in Alert.html.twig.
+             */
+
+            /* stimulusFetch: 'lazy' */
+
+            JS, (string) file_get_contents($baseDir . '/UI/Alert/Alert_controller.js'));
+
+        self::ensureKernelShutdown();
+        self::bootKernel($configs);
+
+        /** @var ComponentRendererInterface $renderer */
+        $renderer = self::getContainer()->get('ux.twig_component.component_renderer');
+        $html = $renderer->createAndRender('UI:Alert:Alert');
+
+        $generator = self::getContainer()->get('stimulus.asset_mapper.controllers_map_generator');
+        $this->assertInstanceOf(ControllersMapGenerator::class, $generator);
+        $this->assertArrayHasKey('ui--alert--alert', $generator->getControllersMap());
+
+        $this->assertStringContainsString('data-controller="ui--alert--alert"', $html);
+    }
+
+    /**
      * Without StimulusBundle the template of the controller would call a Twig
      * function that does not exist, and the component would not render.
      */

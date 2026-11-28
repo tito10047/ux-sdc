@@ -15,10 +15,12 @@ import { Controller } from '@hotwired/stimulus';
 /*
  * The controller of <?= $component_name ?>, attached to it by
  * {{ stimulus_controller(controller) }} in <?= $component_name ?>.html.twig.
+<?php if (!$lowercase_name): ?>
  *
  * Its name keeps the capitals of the file path. Targets, actions, classes and
  * values work, but Stimulus does not call fooValueChanged() callbacks for such a
  * name: read this.fooValue where it is needed instead.
+<?php endif ?>
  */
 
 /* stimulusFetch: 'lazy' */

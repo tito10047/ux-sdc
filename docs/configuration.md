@@ -22,6 +22,12 @@ ux_sdc:
         # Add ux_components_dir to the Stimulus controller paths, next to those of the application (assets/controllers by default), so that a *_controller.js next to a component is registered as a controller.
         enabled:              true
 
+        # Register the controllers of ux_components_dir under a lowercase name (UI/Alert/Alert_controller.js as "ui--alert--alert" instead of "UI--Alert--Alert") and set {{ controller }} to it, so that Stimulus calls their ...ValueChanged() callbacks and names their outlet properties as usual. Takes effect only with StimulusBundle on AssetMapper. Changes the name of every component controller: update the names written by hand (anonymous components, outlets, CSS selectors), and run cache:clear after changing it.
+        lowercase_names:      false
+
+        # Attach the loader controller, which adds the assets of components arriving with a Live Component re-render or a Turbo Frame/Stream, to the <body> of every page with the render_component_assets() placeholder. Off: attach it yourself, <body {{ stimulus_controller(sdc_loader_controller) }}>. Takes effect only with StimulusBundle installed.
+        attach_loader:        true
+
     # Routes of the #[Route] controllers in ux_components_dir, such as those make:sdc-component --action generates. Accepts false as a shorthand for "enabled: false". Takes effect only with component_namespace set.
     routing:
 
