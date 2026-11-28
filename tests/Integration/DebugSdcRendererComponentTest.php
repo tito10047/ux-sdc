@@ -151,9 +151,10 @@ final class DebugSdcRendererComponentTest extends IntegrationTestCase
         return [
             'configs' => [
                 'metadata_cache' => $metadataCache,
-                // A vendor class, as UXIconComponent is: outside the namespace of the application's components.
-                'component_namespace' => null,
-                'ux_components_dir' => $directory,
+                // A vendor class, as UXIconComponent is: outside the namespace
+                // of the application's components, whose directory is empty.
+                'component_namespace' => 'App\\Component',
+                'ux_components_dir' => $directory . '/Empty',
             ],
             // No template, so no anonymous component.
             'twig' => ['default_path' => $directory],

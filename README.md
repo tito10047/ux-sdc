@@ -140,7 +140,8 @@ or patch release does not break:
 - **PHP:** `Attribute\AsSdcComponent` and `Attribute\Asset` (with its `CSS`, `JS`,
   `FONT` and `IMAGE` constants), the `Twig\Stimulus` trait,
   `Twig\ComponentNamespaceInterface`, `Csp\NonceProviderInterface`,
-  `Csp\NelmioNonceProvider` as a value of `csp_nonce_provider`, and `SdcBundle`
+  `Csp\NelmioNonceProvider` as a value of `csp_nonce_provider`,
+  `Service\AssetRegistry::isolate()` (the service of that class), and `SdcBundle`
   with `SdcBundle::STIMULUS_CONTROLLER` — all in `Tito10047\UX\Sdc`.
 - **Twig:** the `render_component_assets()` function, the `sdc_loader_controller`
   global, the `controller` variable and how its value is derived, how components

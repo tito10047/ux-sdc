@@ -10,6 +10,14 @@
  */
 
 ?>
+<?php if (null !== $css_layer): ?>
+@layer <?= $css_layer ?> {
+    .<?= $css_class ?> {
+        /* Loaded only on the pages that render <?= $component_name ?>. */
+    }
+}
+<?php else: ?>
 .<?= $css_class ?> {
     /* Loaded only on the pages that render <?= $component_name ?>. */
 }
+<?php endif; ?>

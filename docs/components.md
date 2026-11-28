@@ -108,6 +108,36 @@ and `_` as `-`, case kept: `Alert/Alert.php` → `Alert--Alert`,
 `stimulus.enabled: false` stops the bundle from adding `ux_components_dir` to the
 Stimulus controller paths.
 
+### Targets and actions on a nested component
+
+A component built from other components often makes one of them a target of its
+controller, or has it trigger an action. On an HTML element, the attribute can
+be written with `{{ controller }}` in its name:
+
+```twig
+<button data-{{ controller }}-target="resign">Resign</button>
+```
+
+On a component in the HTML-like syntax it cannot: an attribute name of
+`<twig:…>` is plain text, so `<twig:Button data-{{ controller }}-target="resign">`
+fails with *Expected attribute name when parsing the "<twig:Button" syntax*.
+Spread the Stimulus helpers instead, which build the same attributes:
+
+```twig
+{# Controls.html.twig #}
+<div {{ attributes.defaults(stimulus_controller(controller)) }}>
+    <twig:Button {{ ...stimulus_target(controller, 'resign') }} {{ ...stimulus_action(controller, 'arm') }}>
+        Resign
+    </twig:Button>
+</div>
+```
+
+`Button` gets them as attributes and renders them with `{{ attributes }}`:
+`<button data-Controls--Controls-target="resign" data-action="Controls--Controls#arm">`.
+`stimulus_target()` takes several targets separated by spaces, and
+`stimulus_action()` an event (`stimulus_action(controller, 'arm', 'mouseenter')`)
+and parameters, as on an HTML element.
+
 ### Capital letters in controller names
 
 StimulusBundle keeps the case of the file path, so a component controller is
@@ -240,6 +270,37 @@ belongs to that class, as `Notice.html.twig` would to a `Notice.php`. That keeps
 the page of a controller — `Page/Homepage/HomepageAction.html.twig` next to
 `HomepageAction.php`, as [`--action`](maker.md#page-components-with---action)
 generates it — out of the components, of `debug:sdc` and of the metadata cache.
+
+### Partials
+
+A template whose file name starts with `_` is a partial, not an anonymous
+component — the convention of Twig and Sass. It can sit next to the component it
+belongs to and stays an ordinary template:
+
+```
+src_component/
+└── Feed/
+    ├── Feed.php
+    ├── Feed.html.twig
+    ├── Feed.css
+    ├── _stream.html.twig   ← the Turbo Stream a service sends over SSE
+    └── _row.html.twig      ← included by Feed.html.twig
+```
+
+```twig
+{{ include('Feed/_row.html.twig', {item: item}) }}
+```
+
+```php
+$twig->render('Feed/_stream.html.twig', ['item' => $item]);
+```
+
+`<twig:Feed:_stream>` is no component, and neither `debug:sdc` nor the metadata
+cache lists it; a `_stream.css` next to it is not loaded with anything. The
+components a partial renders get their assets as anywhere else. Only the file
+name counts: a template in a directory named `_partials/` is still a component.
+This applies to `ux_components_dir`; Twig Components' own
+`anonymous_template_directory` keeps its rules.
 
 An anonymous component gets no `controller` variable: its template name does not
 tell where the file is without looking it up on every render. Name its Stimulus

@@ -84,6 +84,18 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   `{{ importmap() }}`. Until it is merged, see *Without the recipe* in
   [`docs/installation.md`](docs/installation.md#without-the-recipe).
 
+- `#[Asset(component: FeedItem::class)]` (or a component name) loads every asset of
+  another component, for children that first arrive through SSE, a Turbo Stream or
+  `fetch()`. See [Assets](docs/assets.md).
+- `AssetRegistry::isolate(callable)`: components rendered inside the callback (a PDF,
+  a string a service keeps) add no assets to the response. `TemplatedEmail` bodies
+  are isolated automatically.
+- `make:sdc-component --css-layer=LAYER` and `ux_sdc.maker.css_layer` wrap the
+  generated stylesheet in a cascade layer.
+- `debug:sdc` reports a missing `component_namespace`, without which no class of
+  `ux_components_dir` is registered; with `--strict` it fails. Its JSON has a
+  `setup` key.
+
 ### Changed
 
 - `make:sdc-component` generates a `final` component class, as in the documentation.
@@ -142,6 +154,14 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 - Rewrite the documentation against the code and split it into `docs/`; add
   `UPGRADE.md`. The package archive ships `src/`, `config/`, `assets/`,
   `templates/`, `skeleton/` and the documentation, without tests and tooling.
+
+- The loader controller is added to `<body>` of every page with the
+  `render_component_assets()` placeholder; `ux_sdc.stimulus.attach_loader: false`
+  turns it off.
+- A template in `ux_components_dir` whose file name starts with `_` is a partial,
+  not an anonymous component.
+- Component icons are read from their file on each render in debug, so an edited SVG
+  shows without clearing `.ux_icons.cache`.
 
 ### Deprecated
 
@@ -236,6 +256,9 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   With it off, the import map resolves only the components that can have a script
   (an `#[Asset]` / `#[AsSdcComponent]`, or a class or anonymous template in an
   AssetMapper path), not those of other bundles.
+- `make:sdc-component` refuses a PHP reserved word as the class name (`UI:Switch`)
+  instead of writing a class that breaks every command and page; its own name prompt
+  runs again.
 
 ## [0.4.0] - 2026-10-02
 

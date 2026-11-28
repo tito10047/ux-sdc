@@ -31,7 +31,8 @@ use Tito10047\UX\Sdc\Service\ComponentMetadata;
  * Shows what the bundle adds to each component — template, CSS, JS, preloaded
  * fonts and images, Stimulus controller, routes — and what keeps any of it
  * from loading. Anonymous components are listed too, with the assets next to
- * their template.
+ * their template. What keeps the bundle itself from doing anything, no
+ * `component_namespace`, is reported as a setup problem.
  *
  * It complements `debug:twig-component`, which shows the props and hooks of a
  * component.
@@ -50,8 +51,14 @@ final class DebugSdcCommand extends Command
 
     private const PROBLEM = '<fg=yellow>⚠</> ';
 
+    /**
+     * @param string|null $componentNamespace "ux_sdc.component_namespace"
+     * @param string      $componentsDir      "ux_sdc.ux_components_dir"
+     */
     public function __construct(
         private readonly ComponentInspector $inspector,
+        private readonly ?string $componentNamespace = null,
+        private readonly string $componentsDir = '',
     ) {
         parent::__construct();
     }
@@ -69,7 +76,9 @@ final class DebugSdcCommand extends Command
                 as UX SDC renders them: the template, the CSS and JS and the preloaded fonts and
                 images with their public paths, the Stimulus controller and the routes of the controllers next to the class.
                 Anonymous components (a template without a class) are marked <comment>(anonymous)</comment>.
-                It flags (<fg=yellow>⚠</>) what keeps a part of a component from loading.
+                It flags (<fg=yellow>⚠</>) what keeps a part of a component from loading, and reports
+                a missing <comment>ux_sdc.component_namespace</comment>, without which no class of the
+                component directory is registered.
 
                   <info>php %command.full_name%</info>
 
@@ -134,6 +143,10 @@ final class DebugSdcCommand extends Command
         }
 
         if ($input->getOption('strict')) {
+            if ([] !== $this->setupProblems()) {
+                return Command::FAILURE;
+            }
+
             foreach ($reports as $report) {
                 if ([] !== $report->problems) {
                     return Command::FAILURE;
@@ -224,6 +237,12 @@ final class DebugSdcCommand extends Command
             : 'Metadata resolved from the files next to each class or anonymous component template ("ux_sdc.metadata_cache" off).');
 
         $count = 0;
+        if ([] !== $setupProblems = $this->setupProblems()) {
+            $io->section('Setup');
+            $io->listing(array_map(OutputFormatter::escape(...), $setupProblems));
+            $count += \count($setupProblems);
+        }
+
         foreach ($reports as $report) {
             if ([] === $report->problems) {
                 continue;
@@ -251,10 +270,29 @@ final class DebugSdcCommand extends Command
         $output->writeln(json_encode(
             [
                 'metadata_cache' => $this->inspector->usesMetadataCache(),
+                'setup' => [
+                    'component_namespace' => $this->componentNamespace,
+                    'ux_components_dir' => $this->componentsDir,
+                    'problems' => $this->setupProblems(),
+                ],
                 'components' => array_map(static fn (ComponentReport $report): array => $report->toArray(), $reports),
             ],
             \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR,
         ), OutputInterface::OUTPUT_RAW);
+    }
+
+    /**
+     * What keeps the bundle from doing anything with the component directory.
+     *
+     * @return list<string>
+     */
+    private function setupProblems(): array
+    {
+        if (null !== $this->componentNamespace) {
+            return [];
+        }
+
+        return [\sprintf('No "ux_sdc.component_namespace": the classes of "%s" are not registered as services, so none of them is a component and no Stimulus controller is named after it. Set it to the namespace the PSR-4 autoloading of composer.json maps to that directory, e.g. "App\\Component", unless the application registers its components itself.', $this->componentsDir)];
     }
 
     private function formatTemplate(ComponentReport $report): string

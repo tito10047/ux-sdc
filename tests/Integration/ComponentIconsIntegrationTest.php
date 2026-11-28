@@ -90,6 +90,16 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
         $this->assertStringContainsString('"go"', $compiled);
     }
 
+    public function testEditedComponentIconShowsInDebugMode(): void
+    {
+        $this->assertIconFileIsReadAgain(true);
+    }
+
+    public function testComponentIconIsCachedWithoutDebug(): void
+    {
+        $this->assertIconFileIsReadAgain(false);
+    }
+
     public function testWorksInTheDevEnvironment(): void
     {
         self::bootKernel(self::withIcons(['environment' => 'dev']));
@@ -168,5 +178,36 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
         preg_match('#data-testid="'.$testId.'">(.*?)</span>#s', $html, $m);
 
         return $m[1];
+    }
+
+    /**
+     * Renders a component icon, edits its file and renders it again with the
+     * same container: in debug mode the change shows, otherwise the cache of
+     * ux-icons keeps the first version.
+     */
+    private function assertIconFileIsReadAgain(bool $debug): void
+    {
+        $icon = 'edited-'.bin2hex(random_bytes(4));
+        $file = __DIR__.'/Fixtures/Component/IconDemo/'.$icon.'.svg';
+
+        try {
+            file_put_contents($file, '<svg viewBox="0 0 24 24"><path d="VERSION-1"/></svg>');
+
+            self::bootKernel(self::withIcons(['debug' => $debug]));
+            $twig = self::getContainer()->get('twig');
+            $template = $twig->createTemplate('{{ ux_icon("sdc:icon-demo:'.$icon.'") }}');
+
+            $this->assertStringContainsString('VERSION-1', $template->render());
+
+            file_put_contents($file, '<svg viewBox="0 0 24 24"><path d="VERSION-2"/></svg>');
+
+            // The next request: ux-icons 3 keeps the icons it rendered until the
+            // services are reset, as they are between requests.
+            self::getContainer()->get('services_resetter')->reset();
+
+            $this->assertStringContainsString($debug ? 'VERSION-2' : 'VERSION-1', $template->render());
+        } finally {
+            @unlink($file);
+        }
     }
 }

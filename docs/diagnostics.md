@@ -49,11 +49,40 @@ symfony/ux-icons, shows that service, marked `(renderer)`, and has no template
 to miss. `debug:twig-component` complements the command with the props and hooks
 of a component.
 
+### The setup
+
+Without `component_namespace`, no class of the component directory is
+registered as a service: the components have no class, their templates get no
+`controller` variable, and their routes are not loaded — the bundle then only
+serves anonymous components. `debug:sdc` reports it as a problem under *Setup*,
+counted with the others and failing `--strict` like them, whatever component is
+asked for. An application that registers its components itself can ignore it.
+
+#### Are the Stimulus controllers of the components registered?
+
+`debug:config stimulus` lists `assets/controllers` only, also when everything
+works: the bundle adds the component directory to the paths of StimulusBundle's
+controllers map, not to the `stimulus` configuration, so that it does not replace
+the default `controller_paths` of an application without
+`config/packages/stimulus.yaml`. To check the registration:
+
+- the *Stimulus controller* column shows the controller of each component, flagged
+  (⚠) when the template uses `{{ controller }}` and StimulusBundle has no
+  controller of that name; `stimulus_controller.registered` of `--format=json` is
+  `true` for a controller StimulusBundle has;
+- `php bin/console debug:asset-map` lists the `*_controller.js` files of the
+  component directory.
+
 ### JSON output
 
 ```json
 {
     "metadata_cache": true,
+    "setup": {
+        "component_namespace": "App\\Component\\",
+        "ux_components_dir": "/app/src_component",
+        "problems": []
+    },
     "components": [
         {
             "name": "UI:Alert:Alert",
@@ -71,6 +100,8 @@ of a component.
 ```
 
 - `metadata_cache` — whether the metadata comes from the build-time cache.
+- `setup` — [the setup](#the-setup): `component_namespace` (`null` when not set),
+  `ux_components_dir`, and the `problems` of the setup.
 - `class` — `null` for an anonymous component.
 - `template.origin` — `co-located`, `explicit` (named by the registration),
   `method` (`template_from_method`; `name` is the method), `default` (the one
@@ -79,7 +110,8 @@ of a component.
   class); `found` is `null` when the template is only known on render, and for
   `renderer`.
 - `assets[].type` — `css`, `js`, `font` or `image`; `source` — `discovered`,
-  `#[Asset]` or `#[AsSdcComponent]`; `public_path` — `null` when the asset map does
+  `#[Asset]`, `#[AsSdcComponent]` or `#[Asset(component)]` (an asset of a
+  [component it names](assets.md#assets-of-components-inserted-later)); `public_path` — `null` when the asset map does
   not know the path; `mapped` — `null` for a URL, linked as it is.
 - `stimulus_controller` — the `controller` variable: its derived `name` (`null`
   outside `component_namespace`, for an anonymous component, or when the component
