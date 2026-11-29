@@ -23,6 +23,7 @@ final class AssetTypeTest extends TestCase
     public static function providePaths(): iterable
     {
         yield 'stylesheet' => ['Alert/Alert.css', 'css'];
+        yield 'Sass stylesheet, compiled by sass-bundle' => ['Alert/Alert.scss', 'css'];
         yield 'script' => ['Alert/Alert.js', 'js'];
         yield 'module script' => ['Alert/Alert.mjs', 'js'];
         yield 'woff2 font' => ['fonts/inter.woff2', 'font'];

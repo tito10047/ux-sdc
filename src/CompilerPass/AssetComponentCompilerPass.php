@@ -22,6 +22,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Tito10047\UX\Sdc\Attribute\Asset;
 use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
 use Tito10047\UX\Sdc\Debug\ComponentInspector;
+use Tito10047\UX\Sdc\DependencyInjection\SdcExtension;
 use Tito10047\UX\Sdc\ImportMap\ComponentImportMapEntries;
 use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
 use Tito10047\UX\Sdc\Service\ComponentMetadata;
@@ -103,6 +104,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
         // Validated as a boolean node by the bundle configuration.
         $autoDiscovery = (bool) $container->getParameter('ux_sdc.auto_discovery');
 
+        /** @var list<string> $sassDirectories */
+        $sassDirectories = $container->hasParameter(SdcExtension::SASS_DIRECTORIES_PARAMETER) ? $container->getParameter(SdcExtension::SASS_DIRECTORIES_PARAMETER) : [];
+
         // Only looks templates up; the anonymous components are needed before
         // the resolver below can be built.
         $locator = new ComponentMetadataResolver($twigRoots, $assetRoots, $autoDiscovery);
@@ -140,6 +144,7 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
             $classesWithExplicitTemplate,
             $componentClassesByName,
             $anonymousComponentsByName,
+            $sassDirectories,
         );
 
         if ($container->hasDefinition(ComponentInspector::class)) {

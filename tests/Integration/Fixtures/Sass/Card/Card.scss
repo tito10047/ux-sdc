@@ -1,0 +1,9 @@
+@use 'tokens';
+
+.card {
+    padding: tokens.$gap;
+
+    &__title {
+        font-weight: bold;
+    }
+}

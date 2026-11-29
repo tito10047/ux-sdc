@@ -14,6 +14,12 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 ### Added
 
+- Sass stylesheets next to a component (`Alert.scss`), compiled by
+  `symfonycasts/sass-bundle` 0.10+: with that bundle enabled, `<ux_components_dir>/**/*.scss`
+  is added to `symfonycasts_sass.root_sass`, the `_*.scss` partials are kept out of
+  the asset map, and discovery loads `Alert.scss` like an `Alert.css`. Turned off
+  with `ux_sdc.sass: false`. See [Sass stylesheets](docs/assets.md#sass-stylesheets).
+- `#[Asset('Alert.scss')]` is a stylesheet without `type: 'css'`.
 - Component icons (experimental): an SVG in the component's folder is what a bare
   `ux_icon('arrow')` / `<twig:ux:icon name="arrow" />` in that component's template
   renders, with the global icon as a fallback. The name is rewritten when Twig compiles
