@@ -26,6 +26,13 @@ final class SdcExtensionSassTest extends TestCase
 {
     private const COMPONENTS_DIR = __DIR__ . '/../../Integration/Fixtures/Sass';
 
+    protected function setUp(): void
+    {
+        if (!class_exists(SymfonycastsSassBundle::class)) {
+            self::markTestSkipped('symfonycasts/sass-bundle is not installed; SassWithoutSassBundleTest covers its absence.');
+        }
+    }
+
     /**
      * An application that sets no root_sass relies on sass-bundle's default,
      * which a prepended list would replace: it is kept.

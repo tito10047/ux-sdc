@@ -36,6 +36,13 @@ final class SassIntegrationTest extends FunctionalTestCase
 {
     private const PAGE = '/page/sass.html.twig';
 
+    protected function setUp(): void
+    {
+        if (!class_exists(SymfonycastsSassBundle::class)) {
+            self::markTestSkipped('symfonycasts/sass-bundle is not installed; SassWithoutSassBundleTest covers its absence.');
+        }
+    }
+
     private const COMPONENTS_DIR = __DIR__ . '/Fixtures/Sass';
 
     private const APP_ROOT = '%kernel.project_dir%/tests/Integration/Fixtures/SassApp/app.scss';

@@ -51,6 +51,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([service(AssetMapperInterface::class)])
         ->arg('$logger', service('logger')->nullOnInvalid())
         ->arg('$debug', '%kernel.debug%')
+        ->arg('$packages', service('assets.packages')->nullOnInvalid())
         ->tag('monolog.logger', ['channel' => 'ux_sdc']);
 
     $services->set(ResponseClassifier::class);

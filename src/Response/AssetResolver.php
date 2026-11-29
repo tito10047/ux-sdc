@@ -12,6 +12,7 @@
 namespace Tito10047\UX\Sdc\Response;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Asset\Packages;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Tito10047\UX\Sdc\Service\AssetPath;
 use Tito10047\UX\Sdc\Service\AssetRegistry;
@@ -31,11 +32,17 @@ final class AssetResolver
      * @param bool $debug an asset path the asset map does not know is reported only in
      *                    debug: it is a mistake in an attribute, and in production it
      *                    would be logged on every request that renders the component
+     * @param Packages|null $packages the asset packages `asset()` and `importmap()` link
+     *                                through: they prefix the public path with the base
+     *                                path of the request, so an application served from a
+     *                                subdirectory (`/public/index.php/…`) gets
+     *                                `/public/assets/…`, not an `/assets/…` that does not exist
      */
     public function __construct(
         private readonly AssetMapperInterface $assetMapper,
         private readonly ?LoggerInterface $logger = null,
         private readonly bool $debug = false,
+        private readonly ?Packages $packages = null,
     ) {
     }
 
@@ -56,7 +63,8 @@ final class AssetResolver
             // getPublicPath() reads the manifest written by asset-map:compile,
             // and finds the asset in the asset map only when there is none (or
             // it does not list the path): the compiled asset is not needed.
-            $path = $this->assetMapper->getPublicPath($asset['path']) ?? $this->passThrough($asset['path']);
+            $publicPath = $this->assetMapper->getPublicPath($asset['path']);
+            $path = null === $publicPath ? $this->passThrough($asset['path']) : $this->url($asset['path'], $publicPath);
 
             $type = '' === $asset['type'] ? AssetType::fromPath($path) : $asset['type'];
 
@@ -66,6 +74,17 @@ final class AssetResolver
         }
 
         return $resolved;
+    }
+
+    /**
+     * The URL of a mapped asset, the one `asset()` writes for its logical
+     * path: the default package of an application with AssetMapper maps the
+     * logical path to the public one and prefixes it with the base path of the
+     * request. Without the asset packages, the public path as it is.
+     */
+    private function url(string $logicalPath, string $publicPath): string
+    {
+        return null === $this->packages ? $publicPath : $this->packages->getUrl($logicalPath);
     }
 
     /**
