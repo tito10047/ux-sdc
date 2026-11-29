@@ -611,7 +611,9 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
                 '$logger' => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
                 '$debug' => '%kernel.debug%',
                 '$classesWithExplicitTemplate' => [],
-                '$sassDirectories' => '%' . self::SASS_DIRECTORIES_PARAMETER . '%',
+                // The value, not a `%…%` reference: DependencyInjection 6.4.0 does not
+                // inline an array parameter, and a build parameter is gone at runtime.
+                '$sassDirectories' => $container->getParameter(self::SASS_DIRECTORIES_PARAMETER),
             ])
             ->addTag('monolog.logger', ['channel' => 'ux_sdc']);
     }
