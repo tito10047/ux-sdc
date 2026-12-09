@@ -7,4 +7,5 @@ composer.lock
 e2e-test/
 tests/Visual/Generated
 /config/reference.php
+/config/schema.json
 /var/

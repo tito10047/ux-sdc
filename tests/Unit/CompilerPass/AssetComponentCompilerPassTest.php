@@ -344,6 +344,36 @@ final class AssetComponentCompilerPassTest extends TestCase
     }
 
     /**
+     * From Symfony 8.2 TwigBundle registers its default path and the form
+     * themes with addPath($path, '__main__'), the name Twig's filesystem
+     * loader gives the main namespace: such a path is one of the main
+     * namespace, not a namespaced one, for the anonymous templates, the
+     * template names and the runtime resolver alike.
+     */
+    public function testTheMainNamespaceRegisteredByName(): void
+    {
+        $container = $this->createContainer(metadataCache: true, autoDiscovery: true, component: Alert::class);
+        $container->register(ComponentInspector::class);
+        $container->register(ComponentMetadataResolver::class);
+        $this->addTwigPaths($container, [self::FIXTURES . '/' => 'component', self::FIXTURES => '__main__', self::FIXTURES . '/Acme' => 'Acme']);
+        $this->addAssetMapperPaths($container, [self::FIXTURES => '']);
+        $container->register('ux.twig_component.component_template_finder', \stdClass::class)->setArguments([new Reference('twig.loader'), 'components/']);
+
+        (new AssetComponentCompilerPass())->process($container);
+
+        $this->assertSame([realpath(self::FIXTURES) => null, realpath(self::FIXTURES . '/Acme') => 'Acme'], $container->getDefinition(ComponentMetadataResolver::class)->getArgument('$twigRoots'));
+        $this->assertSame([
+            'components/Default.html.twig' => ['Default'],
+            'components/Notice.html.twig' => ['Notice'],
+            'components/Panel/index.html.twig' => ['Panel', 'Panel:index'],
+            '@Acme/components/Button.html.twig' => ['Acme:Button'],
+        ], $container->getDefinition(ComponentInspector::class)->getArgument('$anonymousTemplates'));
+
+        $map = require $this->cachePath;
+        $this->assertSame('Alert/Alert.html.twig', $map['components'][Alert::class]['template']);
+    }
+
+    /**
      * ux_components_dir, a Twig path of the main namespace, holds anonymous
      * components under their path, where ComponentDirectoryTemplateFinder
      * finds them — except a template next to a PHP file of the same name,

@@ -185,6 +185,13 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 ### Fixed
 
+- Fix the loader controller (`@tito10047/ux-sdc`) missing from the asset map on
+  Symfony 8.2+, where AssetMapper is configured by AssetMapperBundle instead of
+  FrameworkBundle: the page failed on the `sdc_loader` Stimulus controller.
+- Fix anonymous components in `templates/` on Symfony 8.2+, where TwigBundle
+  registers that directory under the main namespace's name, `__main__`: the CSS/JS
+  next to their templates was not loaded, and `debug:sdc` listed them as
+  `__main__:…` with a `@__main__/…` template.
 - Fix `debug:sdc` reporting a missing template, and `--strict` failing, for a
   component Twig Components renders with a service instead of a template, such as
   `UX:Icon` of symfony/ux-icons: it shows that service, with the new template

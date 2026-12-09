@@ -29,6 +29,7 @@ use Tito10047\UX\Sdc\Service\ComponentMetadata;
 use Tito10047\UX\Sdc\Service\ComponentMetadataResolver;
 use Tito10047\UX\Sdc\Service\StimulusControllerNameResolver;
 use Tito10047\UX\Sdc\Twig\ComponentDirectoryTemplateFinder;
+use Twig\Loader\FilesystemLoader;
 
 /**
  * Collects what the resolver needs to know about the application — its Twig
@@ -204,8 +205,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
 
     /**
      * The directories of the Twig filesystem loader, in the order Twig looks
-     * templates up, as registered by TwigBundle: `addPath($path)` for the main
-     * namespace, `addPath($path, $namespace)` for any other.
+     * templates up, as registered by TwigBundle: `addPath($path)` or, from
+     * Symfony 8.2 on, `addPath($path, '__main__')` for the main namespace,
+     * `addPath($path, $namespace)` for any other.
      *
      * @return array<string, string|null> existing directories, as real paths, => namespace (null for the main one)
      */
@@ -221,7 +223,7 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
                 continue;
             }
 
-            $namespace = isset($arguments[1]) && \is_string($arguments[1]) && '' !== $arguments[1] ? $arguments[1] : null;
+            $namespace = isset($arguments[1]) && \is_string($arguments[1]) && '' !== $arguments[1] && FilesystemLoader::MAIN_NAMESPACE !== $arguments[1] ? $arguments[1] : null;
             $realPath = $this->resolveDirectory($container, $arguments[0]);
 
             // `ux_sdc.ux_components_dir` is registered twice, in the main

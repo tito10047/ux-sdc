@@ -16,6 +16,7 @@ use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use Tito10047\UX\Sdc\Attribute\Asset;
 use Tito10047\UX\Sdc\Attribute\AsSdcComponent;
+use Twig\Loader\FilesystemLoader;
 
 /**
  * Resolves the assets and template co-located with a component class.
@@ -123,7 +124,7 @@ final class ComponentMetadataResolver
      * of directories, or a map of directory => namespace. A directory that does
      * not exist is ignored.
      *
-     * @param array<int|string, string|null> $twigRoots                   Twig paths (`twig.paths`); a null or empty namespace is the main one
+     * @param array<int|string, string|null> $twigRoots                   Twig paths (`twig.paths`); a null, empty or `__main__` namespace is the main one
      * @param array<int|string, string|null> $assetRoots                  AssetMapper paths (`framework.asset_mapper.paths`); a null or empty namespace is none
      * @param bool                           $debug                       a file left out is logged only in debug: it is a
      *                                                                    mistake in the application's code, the same in every
@@ -145,7 +146,10 @@ final class ComponentMetadataResolver
         private array $anonymousComponents = [],
         array $sassDirectories = [],
     ) {
-        $this->twigRoots = self::normalizeRoots($twigRoots);
+        $this->twigRoots = array_map(
+            static fn (array $root): array => [$root[0], self::twigNamespace($root[1])],
+            self::normalizeRoots($twigRoots),
+        );
         $this->assetRoots = self::normalizeRoots($assetRoots);
         $this->sassDirectories = array_column(self::normalizeRoots($sassDirectories), 0);
         $this->classesWithExplicitTemplate = array_fill_keys($classesWithExplicitTemplate, true);
@@ -369,7 +373,7 @@ final class ComponentMetadataResolver
                 return null;
             }
 
-            $namespace = substr($name, 1, $position - 1);
+            $namespace = self::twigNamespace(substr($name, 1, $position - 1));
             $name = substr($name, $position + 1);
         }
 
@@ -679,6 +683,15 @@ final class ComponentMetadataResolver
         }
 
         return $normalized;
+    }
+
+    /**
+     * A Twig namespace, with the main one as '': Twig's filesystem loader names
+     * it `__main__`, the name TwigBundle registers it under from Symfony 8.2 on.
+     */
+    private static function twigNamespace(string $namespace): string
+    {
+        return FilesystemLoader::MAIN_NAMESPACE === $namespace ? '' : $namespace;
     }
 
     /**
