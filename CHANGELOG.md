@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 1.0 defines the public API of the bundle — see *Backward compatibility* in the
 README — and marks everything else `@internal`. Every change below that can affect
@@ -14,10 +14,16 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 ### Added
 
-- Sass stylesheets next to a component (`Alert.scss`), compiled by
-  `symfonycasts/sass-bundle` 0.10+: with that bundle enabled, `<ux_components_dir>/**/*.scss`
-  is added to `symfonycasts_sass.root_sass`, the `_*.scss` partials are kept out of
-  the asset map, and discovery loads `Alert.scss` like an `Alert.css`. Turned off
+- Sass stylesheets next to a component (`Alert.scss` next to `Alert.php` or to an
+  anonymous component's template), compiled by `symfonycasts/sass-bundle` 0.10+, with
+  no configuration: with that bundle enabled, `<ux_components_dir>/**/*.scss` is
+  prepended to `symfonycasts_sass.root_sass` (an application that sets no `root_sass`
+  keeps sass-bundle's default `assets/styles/app.scss`), the `_*.scss` partials are
+  added to `framework.asset_mapper.excluded_patterns`, and discovery loads
+  `Alert.scss` like an `Alert.css`. A `root_sass` entry for the same glob the
+  application already lists, as a parameter or a relative path too, is kept and not
+  added a second time, which sass-bundle would reject. Without sass-bundle,
+  `debug:sdc` reports a `.scss` next to a component with what to install. Turned off
   with `ux_sdc.sass: false`. See [Sass stylesheets](docs/assets.md#sass-stylesheets).
 - `#[Asset('Alert.scss')]` is a stylesheet without `type: 'css'`.
 - Component icons (experimental): an SVG in the component's folder is what a bare

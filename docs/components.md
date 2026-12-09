@@ -230,6 +230,10 @@ template, `stimulus_controller('ui/calendar/month')`, instead of using
 the name StimulusBundle registers is derived from the file path, and changing
 only one side would name a controller that does not exist.
 
+In JavaScript tests, register the controller under the same identifier,
+`UI--Calendar--Month`. `@tito10047/stimulus-test-utils` before 0.3.0 lowercases
+it, so the controller of the markup never connects; the fix is not released yet.
+
 ## Where components can live
 
 Co-located files are loaded by the name they have where they are served from:

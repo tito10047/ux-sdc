@@ -5,8 +5,8 @@
 Most applications need five things:
 
 1. Require `tito10047/ux-sdc:^1.0`.
-2. Put `{{ render_component_assets() }}` after `{{ importmap() }}` in the layout,
-   and check that component scripts work as ES modules
+2. Put `{{ render_component_assets() }}` after `{{ importmap() }}`, both in the
+   `<head>` of the layout, and check that component scripts work as ES modules
    ([Component scripts are ES modules](#component-scripts-are-es-modules)).
 3. Declare a `type` for every `#[Asset]` whose path has no recognised extension
    ([`#[Asset]` types are validated](#asset-types-are-validated)).
@@ -15,6 +15,10 @@ Most applications need five things:
    ([One `X-SDC-Assets` header](#one-x-sdc-assets-header-replaces-x-sdc-assets-css-and-x-sdc-assets-js)).
 5. Rename the components whose name repeats its last segment, `<twig:UI:Alert:Alert>`
    → `<twig:UI:Alert>` ([A repeated last segment is dropped from the component name](#a-repeated-last-segment-is-dropped-from-the-component-name)).
+
+With symfonycasts/sass-bundle, also remove a `src_component/**/*.scss` entry from
+`symfonycasts_sass.root_sass` ([Sass stylesheets next to a component are
+compiled](#sass-stylesheets-next-to-a-component-are-compiled)).
 
 The rest of this page lists every change that can affect an application, grouped by
 area. Each entry says what changed and what to do, if anything.
@@ -95,9 +99,14 @@ The bundle now does these itself; the workarounds still work, but can be removed
   version; a route imported twice is registered once, so keeping both is harmless.
 - Creating `ux_components_dir` before installing the bundle. A missing directory no
   longer breaks Twig and `debug:asset-map`.
+- A `<ux_components_dir>/**/*.scss` entry in `symfonycasts_sass.root_sass`, see
+  [Sass stylesheets next to a component are compiled](#sass-stylesheets-next-to-a-component-are-compiled).
+- `{{ stimulus_controller(sdc_loader_controller) }}` on `<body>`, see
+  [The loader controller is attached to `<body>`](#the-loader-controller-is-attached-to-body).
 
 New options, all with defaults that need no change: `metadata_cache`,
-`exclude_templates_from_asset_map`, `routing.enabled` and `csp_nonce_provider`
+`exclude_templates_from_asset_map`, `routing.enabled`, `stimulus.attach_loader`,
+`sass`, `maker.css_layer`, `csp_nonce_provider` and the experimental `icons`
 (see [Configuration](docs/configuration.md)).
 
 ### Templates and assets
@@ -164,6 +173,10 @@ New options, all with defaults that need no change: `metadata_cache`,
     that does not merge import maps ignores one that comes after a module script,
     and every bare import of the page then fails. In debug, the bundle logs a
     warning when it finds the import map after the placeholder;
+  - keep both in `<head>`. A layout that calls `{{ importmap() }}` at the end of
+    `<body>` would get the placeholder there too, and component stylesheets with
+    it; move the import map into `<head>` and put the placeholder right after it
+    (see [Installation](docs/installation.md#without-the-recipe));
   - opt a script that is not a module (a UMD build, a script relying on globals)
     out with `#[Asset('…', attributes: ['type' => false])]`. Do not use `nomodule`.
   - check the cascade after the move. The component stylesheets now come after
@@ -252,6 +265,24 @@ New options, all with defaults that need no change: `metadata_cache`,
 - **What to do:** if a component relied on its co-located template, remove the
   `template` argument.
 
+#### Sass stylesheets next to a component are compiled
+
+- **Before:** the bundle ignored `.scss` files. An application with
+  symfonycasts/sass-bundle listed the component directory in
+  `symfonycasts_sass.root_sass` itself and declared the stylesheet with `#[Asset]`.
+- **After:** with sass-bundle 0.10+ enabled, the bundle prepends
+  `<ux_components_dir>/**/*.scss` to `root_sass`, keeps the `_*.scss` partials out
+  of the asset map and loads `Alert.scss` next to `Alert.php` like an `Alert.css`;
+  an `Alert.scss` wins over an `Alert.css` next to it. An entry for the same glob
+  the application already lists, as a parameter or a relative path too, is kept and
+  not added twice. See [Sass stylesheets](docs/assets.md#sass-stylesheets).
+- **What to do:** remove `src_component/**/*.scss` (or
+  `%kernel.project_dir%/src_component/**/*.scss`) from `root_sass`: it still works,
+  but is redundant. A different glob over the component directory is not
+  recognised as the same entry; remove it as well. An `#[Asset]` naming the
+  `.scss` next to the class is redundant too. To keep handling Sass yourself, set
+  `ux_sdc.sass: false`.
+
 #### Anonymous components in `ux_components_dir`
 
 - **Before:** a template without a class in `ux_components_dir` was not a component,
@@ -292,6 +323,18 @@ New options, all with defaults that need no change: `metadata_cache`,
   hand-written `data-controller="{{ controller }}"` now names the registered
   controller. Replace a hard-coded `Date_Picker` style name in templates or JS.
 
+#### The loader controller is attached to `<body>`
+
+- **Before:** the layout attached the loader controller itself,
+  `<body {{ stimulus_controller(sdc_loader_controller) }}>`, for Live Components.
+- **After:** the bundle adds it to the `<body>` tag of every page with the
+  placeholder, when StimulusBundle is installed; a loader the page names already is
+  kept, and attached twice it still listens once.
+- **What to do:** nothing; the hand-written attribute can go. Update HTML
+  snapshots of `<body>`. To attach it yourself only, set
+  `ux_sdc.stimulus.attach_loader: false` (see
+  [The loader controller](docs/live-and-turbo.md#the-loader-controller)).
+
 #### `kernel.controller` without LiveComponent
 
 - **Before:** a page controller using the `Stimulus` trait got the component
@@ -329,7 +372,7 @@ New options, all with defaults that need no change: `metadata_cache`,
   Turbo Streams and any other HTML response without the placeholder get the header
   instead of tags. The loader controller applies it for Live Components and on
   `turbo:before-fetch-response`.
-- **What to do:** for Turbo Frames or Streams, attach the loader controller to
+- **What to do:** nothing for pages: the bundle attaches the loader controller to
   `<body>` ([The loader controller](docs/live-and-turbo.md#the-loader-controller)).
   Tests asserting tags in a Turbo Frame response assert on the header.
 
@@ -410,6 +453,17 @@ The changes below are listed for code that used these classes anyway.
   New options: `--route-path` and `--layout`.
 - **What to do:** nothing for pages already generated. Pass `--route-path` or
   `--layout` where the derived values do not fit.
+
+#### Generated files
+
+- **Before:** a component class without `final`, its stylesheet in
+  `@layer components` with a snake-cased class (`date_picker`), an HTML comment in
+  the template and a `console.log()` in the Stimulus controller.
+- **After:** a `final` class, an unlayered stylesheet with a kebab-cased class
+  (`date-picker`; `--css-layer` or `ux_sdc.maker.css_layer` for a layer), a Twig
+  comment and no `console.log()`. The maker prints the name to render
+  (`<twig:UI:Alert />`).
+- **What to do:** nothing for components already generated.
 
 #### `--stimulus` needs StimulusBundle
 
