@@ -21,7 +21,10 @@ if (2 !== $argc) {
 }
 
 $assets = $argv[1].'/assets';
-$importMap = json_decode((string) file_get_contents($assets.'/importmap.json'), true, 512, JSON_THROW_ON_ERROR);
+// asset-map:compile writes importmap.json next to the assets up to AssetMapper
+// 8.1, into var/assets/ of the project from 8.2 on.
+$importMapFile = is_file($assets.'/importmap.json') ? $assets.'/importmap.json' : dirname($argv[1]).'/var/assets/importmap.json';
+$importMap = json_decode((string) file_get_contents($importMapFile), true, 512, JSON_THROW_ON_ERROR);
 $files = glob($assets.'/@tito10047/ux-sdc/*.js') ?: [];
 if ([] === $files) {
     fwrite(STDERR, "No compiled JavaScript of the bundle in {$assets}/@tito10047/ux-sdc/.\n");
