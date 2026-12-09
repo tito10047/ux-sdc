@@ -4,7 +4,8 @@
 
 - **Component controller names keep their capitals.** Stimulus does not call
   `…ValueChanged()` callbacks of such a controller and needs bracket access for
-  its outlets; see
+  its outlets, and `@tito10047/stimulus-test-utils` before 0.3.0 lowercases the
+  identifier in tests; see
   [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 - **Fragments render before their stylesheets load.** The loader adds the
   stylesheets of a Live re-render or a Turbo Frame/Stream as the response arrives,

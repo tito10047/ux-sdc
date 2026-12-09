@@ -12,7 +12,7 @@ for an [anonymous component](components.md#anonymous-components)), and the ones
 ([Installation](installation.md#without-the-recipe), step 4) prints a placeholder.
 When the response is sent, the placeholder is replaced with the tags of the
 components rendered on the page, sorted by priority. On a page that renders an
-`Alert:Alert` with `Alert.css` and `Alert.js` next to its class, the `<head>` gets
+`Alert` with `Alert.css` and `Alert.js` next to its class, the `<head>` gets
 
 ```html
 <link rel="stylesheet" href="/assets/Alert/Alert-9c2e1d0.css" data-turbo-track="dynamic">
@@ -243,7 +243,9 @@ The bundle then
 - adds `<ux_components_dir>/**/*.scss` to `symfonycasts_sass.root_sass`, next to
   the application's own roots. An application that sets no `root_sass` keeps
   sass-bundle's default (`assets/styles/app.scss`) as well. One that lists the
-  component directory already, in any form, keeps its own entry;
+  component directory already, in any form, keeps its own entry; that entry is
+  redundant, so remove it — a different glob over the directory, such as
+  `src_component/*/*.scss`, is not recognised as the same one;
 - keeps the partials of `ux_components_dir` (`_*.scss`, the files `@use` pulls in)
   out of the asset map, so `asset-map:compile` does not publish them. The pattern
   also matches every `.scss` under a folder whose name starts with `_`;

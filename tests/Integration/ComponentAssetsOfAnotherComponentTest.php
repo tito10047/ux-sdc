@@ -18,9 +18,9 @@ use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Component\Feed\Feed;
 
 /**
  * A component loads the assets of the components it names with
- * #[Asset(component: …)], which arrive on the page later: `Feed:Feed`
+ * #[Asset(component: …)], which arrive on the page later: `Feed`
  * (Fixtures/Component/Feed) names `Feed:FeedItem` by class and the anonymous
- * `Anonymous:Icon:Icon` by name, and renders neither.
+ * `Anonymous:Icon` by name, and renders neither.
  */
 final class ComponentAssetsOfAnotherComponentTest extends FunctionalTestCase
 {

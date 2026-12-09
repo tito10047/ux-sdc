@@ -648,16 +648,18 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
             return false;
         }
 
-        // check that FrameworkBundle 6.3 or higher is installed
         if (!$container->hasParameter('kernel.bundles_metadata')) {
             return false;
         }
 
+        // FrameworkBundle 6.3 to 8.1 provides the AssetMapper configuration;
+        // from Symfony 8.2 AssetMapperBundle does (as StimulusBundle checks).
         $bundlesMetadata = $container->getParameter('kernel.bundles_metadata');
         if (!isset($bundlesMetadata['FrameworkBundle'])) {
             return false;
         }
 
-        return is_file($bundlesMetadata['FrameworkBundle']['path'].'/Resources/config/asset_mapper.php');
+        return isset($bundlesMetadata['AssetMapperBundle'])
+            || is_file($bundlesMetadata['FrameworkBundle']['path'].'/Resources/config/asset_mapper.php');
     }
 }

@@ -27,8 +27,10 @@ use Tito10047\UX\Sdc\ImportMap\ComponentImportMapEntries;
 use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
 use Tito10047\UX\Sdc\Service\ComponentMetadata;
 use Tito10047\UX\Sdc\Service\ComponentMetadataResolver;
+use Tito10047\UX\Sdc\Service\ComponentName;
 use Tito10047\UX\Sdc\Service\StimulusControllerNameResolver;
 use Tito10047\UX\Sdc\Twig\ComponentDirectoryTemplateFinder;
+use Twig\Loader\FilesystemLoader;
 
 /**
  * Collects what the resolver needs to know about the application — its Twig
@@ -204,8 +206,9 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
 
     /**
      * The directories of the Twig filesystem loader, in the order Twig looks
-     * templates up, as registered by TwigBundle: `addPath($path)` for the main
-     * namespace, `addPath($path, $namespace)` for any other.
+     * templates up, as registered by TwigBundle: `addPath($path)` or, from
+     * Symfony 8.2 on, `addPath($path, '__main__')` for the main namespace,
+     * `addPath($path, $namespace)` for any other.
      *
      * @return array<string, string|null> existing directories, as real paths, => namespace (null for the main one)
      */
@@ -221,7 +224,7 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
                 continue;
             }
 
-            $namespace = isset($arguments[1]) && \is_string($arguments[1]) && '' !== $arguments[1] ? $arguments[1] : null;
+            $namespace = isset($arguments[1]) && \is_string($arguments[1]) && '' !== $arguments[1] && FilesystemLoader::MAIN_NAMESPACE !== $arguments[1] ? $arguments[1] : null;
             $realPath = $this->resolveDirectory($container, $arguments[0]);
 
             // `ux_sdc.ux_components_dir` is registered twice, in the main
@@ -276,13 +279,18 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
      * argument of #[AsTwigComponent] and its subclasses, or of a `twig.component`
      * tag registered by hand. TwigComponent only fills in a default template
      * for a tag that names none, and does so in its own copy of the tag, so the
-     * tags still say what the application chose.
+     * tags still say what the application chose — except for the classes
+     * ComponentNamePass gave the default template, because it shortened their
+     * name.
      *
      * @return list<string>
      */
     private function collectClassesWithExplicitTemplate(ContainerBuilder $container): array
     {
         $classes = [];
+
+        $defaultTemplateClasses = $container->hasParameter(ComponentNamePass::DEFAULT_TEMPLATE_CLASSES_PARAMETER) ? $container->getParameter(ComponentNamePass::DEFAULT_TEMPLATE_CLASSES_PARAMETER) : [];
+        $defaultTemplateClasses = array_fill_keys(\is_array($defaultTemplateClasses) ? $defaultTemplateClasses : [], true);
 
         foreach ($container->findTaggedServiceIds('twig.component') as $id => $tags) {
             foreach ($tags as $tag) {
@@ -291,7 +299,7 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
                 }
 
                 $class = $container->getParameterBag()->resolveValue($container->getDefinition($id)->getClass());
-                if (\is_string($class)) {
+                if (\is_string($class) && !isset($defaultTemplateClasses[$class])) {
                     $classes[] = $class;
                 }
 
@@ -537,7 +545,8 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
      *  - `components/` in each namespaced Twig path:
      *    `@Acme/components/Button.html.twig` is `<twig:Acme:Button>`;
      *  - `ux_sdc.ux_components_dir`, where ComponentDirectoryTemplateFinder
-     *    looks them up: `Alert/Alert.html.twig` is `<twig:Alert:Alert>`.
+     *    looks them up, named by ComponentName: `UI/Badge.html.twig` is
+     *    `<twig:UI:Badge>`, and so is `UI/Badge/Badge.html.twig`.
      *
      * Of the names, the one that resolves to the template is only known once
      * Twig Components runs (`index.html.twig` is the template of its directory
@@ -596,7 +605,8 @@ final class AssetComponentCompilerPass implements CompilerPassInterface
                     continue;
                 }
 
-                $name = $namePrefix . str_replace('/', ':', substr($relativePath, 0, -\strlen('.html.twig')));
+                $path = substr($relativePath, 0, -\strlen('.html.twig'));
+                $name = $namePrefix . ($isComponentsDir ? ComponentName::fromSegments(explode('/', $path)) : str_replace('/', ':', $path));
 
                 // From Twig Components 2.32 on, `Alert/index.html.twig` is `<twig:Alert>`.
                 $templates[$template] = str_ends_with($name, ':index') && ':index' !== $name

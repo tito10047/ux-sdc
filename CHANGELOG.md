@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 1.0 defines the public API of the bundle — see *Backward compatibility* in the
 README — and marks everything else `@internal`. Every change below that can affect
@@ -14,10 +14,16 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 ### Added
 
-- Sass stylesheets next to a component (`Alert.scss`), compiled by
-  `symfonycasts/sass-bundle` 0.10+: with that bundle enabled, `<ux_components_dir>/**/*.scss`
-  is added to `symfonycasts_sass.root_sass`, the `_*.scss` partials are kept out of
-  the asset map, and discovery loads `Alert.scss` like an `Alert.css`. Turned off
+- Sass stylesheets next to a component (`Alert.scss` next to `Alert.php` or to an
+  anonymous component's template), compiled by `symfonycasts/sass-bundle` 0.10+, with
+  no configuration: with that bundle enabled, `<ux_components_dir>/**/*.scss` is
+  prepended to `symfonycasts_sass.root_sass` (an application that sets no `root_sass`
+  keeps sass-bundle's default `assets/styles/app.scss`), the `_*.scss` partials are
+  added to `framework.asset_mapper.excluded_patterns`, and discovery loads
+  `Alert.scss` like an `Alert.css`. A `root_sass` entry for the same glob the
+  application already lists, as a parameter or a relative path too, is kept and not
+  added a second time, which sass-bundle would reject. Without sass-bundle,
+  `debug:sdc` reports a `.scss` next to a component with what to install. Turned off
   with `ux_sdc.sass: false`. See [Sass stylesheets](docs/assets.md#sass-stylesheets).
 - `#[Asset('Alert.scss')]` is a stylesheet without `type: 'css'`.
 - Component icons (experimental): an SVG in the component's folder is what a bare
@@ -59,8 +65,9 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   `ComponentNamespaceInterface`. A `controller` the component exposes itself is
   kept; one inherited from the template around an embedded component is not.
 - Support anonymous components in `ux_components_dir`:
-  `src_component/Notice/Notice.html.twig` renders as `<twig:Notice:Notice>`
-  (`Notice/index.html.twig` as `<twig:Notice>`). Anonymous components get the CSS
+  `src_component/Notice/Notice.html.twig` renders as `<twig:Notice>`, named like a
+  component class there (`UI/Badge/Badge.html.twig` as `<twig:UI:Badge>`,
+  `Notice/index.html.twig` as `<twig:Notice>` too). Anonymous components get the CSS
   and JS named after their template, next to it, in both metadata pipelines —
   they used to get none ([#3](https://github.com/tito10047/ux-sdc/issues/3)).
   Twig Components' `anonymous_template_directory` and component classes take
@@ -111,6 +118,16 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 - `make:sdc-component` generates a Twig comment instead of an HTML comment that
   reached every page, and a Stimulus controller without `console.log()` that says
   which Stimulus features its capitalised name supports.
+- **BC break:** drop a repeated last segment from the name of a component class
+  in `component_namespace`: `App\Component\UI\Alert\Alert` is `UI:Alert` (was
+  `UI:Alert:Alert`), `App\Component\Alert\Alert` is `Alert`. A class of a shared
+  directory (`Forum:Scheduler:ForumBox`), an explicit name and a class outside the
+  namespace keep their names; there is no option and no alias for the long name.
+  The co-located files and the Stimulus controller (`UI--Alert--Alert`) keep the
+  class name. Two component classes that end up with one name fail the container
+  build; a class and an anonymous component, or two anonymous components, of one
+  name are a `debug:sdc` problem. `make:sdc-component` prints the name to render
+  ([upgrade](UPGRADE.md#a-repeated-last-segment-is-dropped-from-the-component-name)).
 - **BC break:** load component scripts as ES modules, `<script type="module">`,
   without a `Link` preload; `render_component_assets()` has to come after
   `{{ importmap() }}`. Opt out per asset with `attributes: ['type' => false]`
@@ -185,6 +202,13 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 ### Fixed
 
+- Fix the loader controller (`@tito10047/ux-sdc`) missing from the asset map on
+  Symfony 8.2+, where AssetMapper is configured by AssetMapperBundle instead of
+  FrameworkBundle: the page failed on the `sdc_loader` Stimulus controller.
+- Fix anonymous components in `templates/` on Symfony 8.2+, where TwigBundle
+  registers that directory under the main namespace's name, `__main__`: the CSS/JS
+  next to their templates was not loaded, and `debug:sdc` listed them as
+  `__main__:…` with a `@__main__/…` template.
 - Fix `debug:sdc` reporting a missing template, and `--strict` failing, for a
   component Twig Components renders with a service instead of a template, such as
   `UX:Icon` of symfony/ux-icons: it shows that service, with the new template

@@ -27,7 +27,7 @@ use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
  * and the components get them like a co-located .css.
  *
  * Fixtures/Sass holds `Card` (a class, Card.scss using the partial
- * _tokens.scss) and the anonymous `Notice:Notice` (Notice.scss); the
+ * _tokens.scss) and the anonymous `Notice` (Notice.scss); the
  * application's own root is Fixtures/SassApp/app.scss. sass-bundle writes the
  * compiled files to %kernel.project_dir%/var/sass and downloads Dart Sass to
  * var/dart-sass unless a `sass` binary is on the PATH.
@@ -124,7 +124,7 @@ final class SassIntegrationTest extends FunctionalTestCase
         $this->assertIsArray($output);
         $components = array_column($output['components'], null, 'name');
 
-        foreach (['Card:Card' => 'Card/Card.scss', 'Notice:Notice' => 'Notice/Notice.scss'] as $name => $stylesheet) {
+        foreach (['Card' => 'Card/Card.scss', 'Notice' => 'Notice/Notice.scss'] as $name => $stylesheet) {
             $this->assertSame([], $components[$name]['problems'], $name);
             $this->assertSame([$stylesheet], array_column($components[$name]['assets'], 'path'), $name);
             $this->assertTrue($components[$name]['assets'][0]['mapped'], $name);
@@ -158,7 +158,7 @@ final class SassIntegrationTest extends FunctionalTestCase
 
         $this->assertNotNull($this->assetMapper()->getAsset('Card/_tokens.scss'));
 
-        $tester = $this->executeCommand('debug:sdc', ['name' => 'Card:Card', '--format' => 'json']);
+        $tester = $this->executeCommand('debug:sdc', ['name' => 'Card', '--format' => 'json']);
         $output = json_decode($tester->getDisplay(), true, flags: \JSON_THROW_ON_ERROR);
         $this->assertIsArray($output);
         $card = $output['components'][0];

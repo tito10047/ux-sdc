@@ -5,7 +5,11 @@
    adds a `twig_component.defaults` entry for `component_namespace`. Every class
    under `component_namespace` is registered as an autoconfigured service, so
    `#[AsSdcComponent]`, `#[AsTwigComponent]`, `#[AsLiveComponent]` and `#[Route]`
-   on it take effect. A compiler pass collects the application's Twig and
+   on it take effect. Right before Twig Components names the components, a
+   compiler pass gives a class named like its directory its name without the
+   repeated segment (`UI\Alert\Alert` → `UI:Alert`, see
+   [Component names](components.md#component-names)), and fails the build when two
+   classes end up with one name. A compiler pass collects the application's Twig and
    AssetMapper paths and the templates of anonymous components; with
    `metadata_cache` on, it resolves the template and assets of every
    `twig.component` service and the assets of every anonymous component, and

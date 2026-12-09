@@ -13,13 +13,16 @@ namespace Tito10047\UX\Sdc\Twig;
 
 use Symfony\UX\TwigComponent\ComponentTemplateFinderInterface;
 use Tito10047\UX\Sdc\DependencyInjection\SdcExtension;
+use Tito10047\UX\Sdc\Service\ComponentName;
 use Twig\Loader\LoaderInterface;
 
 /**
  * Finds anonymous components in `ux_sdc.ux_components_dir` too, named the way
- * a component class there is: `Alert/Alert.html.twig` is `<twig:Alert:Alert>`,
- * like `App\Component\Alert\Alert` with `App\Component\` as the component
- * namespace.
+ * a component class there is (see ComponentName): `UI/Badge/Badge.html.twig`
+ * is `<twig:UI:Badge>`, like `App\Component\UI\Badge\Badge` with
+ * `App\Component\` as the component namespace, and `UI/Badge.html.twig` is
+ * `<twig:UI:Badge>` too. There is no name with the repeated segment:
+ * `<twig:UI:Badge:Badge>` finds no `UI/Badge/Badge.html.twig`.
  *
  * Decorates the template finder of Twig Components, which looks anonymous
  * components up in `twig_component.anonymous_template_directory` (and in the
@@ -27,8 +30,9 @@ use Twig\Loader\LoaderInterface;
  * is looked up here only when Twig Components finds none, and a component
  * class of the same name wins over both, as it always does.
  *
- * As Twig Components does from 2.32 on, `Alert.html.twig` is tried first, then
- * `Alert/index.html.twig`.
+ * `Alert.html.twig` is tried first, then `Alert/Alert.html.twig` and, as Twig
+ * Components does from 2.32 on, `Alert/index.html.twig`. When more than one
+ * exists, the others are never rendered; `debug:sdc` reports them.
  *
  * A template next to a PHP file of the same name is not an anonymous component:
  * it belongs to that class, the way a component's template belongs to its
@@ -102,9 +106,16 @@ final class ComponentDirectoryTemplateFinder implements ComponentTemplateFinderI
             return $template;
         }
 
-        $path = rtrim(str_replace(':', '/', $name));
+        $segments = explode(ComponentName::SEPARATOR, rtrim($name));
+        $path = implode('/', $segments);
 
-        foreach ([$path . '.html.twig', $path . '/index.html.twig'] as $candidate) {
+        $candidates = [$path . '/' . end($segments) . '.html.twig', $path . '/index.html.twig'];
+        // `UI/Badge/Badge.html.twig` is named `UI:Badge`, not `UI:Badge:Badge`.
+        if (!ComponentName::endsWithRepeatedSegment($segments)) {
+            array_unshift($candidates, $path . '.html.twig');
+        }
+
+        foreach ($candidates as $candidate) {
             if (!self::isPartial($candidate)
                 && $this->loader->exists('@' . SdcExtension::TWIG_NAMESPACE . '/' . $candidate)
                 && !self::belongsToClass(rtrim($this->componentsDir, '/\\') . '/' . $candidate)) {

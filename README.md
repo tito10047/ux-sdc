@@ -46,9 +46,10 @@ composer require tito10047/ux-sdc
 
 A [Flex recipe](docs/installation.md#with-the-flex-recipe) is proposed to
 `symfony/recipes-contrib`. It configures the bundle, imports its routes and adds
-`{{ render_component_assets() }}` to `templates/base.html.twig`; what is left to
-you — the Composer PSR-4 entry, and for Live Components or Turbo the loader
-controller on `<body>` — it prints. Until it is available, or without Flex,
+`{{ render_component_assets() }}` to `templates/base.html.twig` (keep it in
+`<head>`), and prints the one step left to you, the Composer PSR-4 entry. The
+bundle attaches the loader controller for Live Components and Turbo to `<body>`
+itself. Until the recipe is available, or without Flex,
 follow [Without the recipe](docs/installation.md#without-the-recipe): five short
 steps.
 
@@ -87,10 +88,12 @@ final class Alert
 .alert-success { background: #e6f4ea; }
 ```
 
-Render it from any template:
+Render it from any template — a class named like its directory is named after
+the directory, `App\Component\Alert\Alert` is `Alert`
+([Component names](docs/components.md#component-names)):
 
 ```twig
-<twig:Alert:Alert type="success" message="Saved." />
+<twig:Alert type="success" message="Saved." />
 ```
 
 A page that renders an Alert gets

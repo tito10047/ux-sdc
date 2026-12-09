@@ -20,11 +20,13 @@ use Symfony\Bundle\MakerBundle\Maker\AbstractMaker;
 use Symfony\Bundle\MakerBundle\Str;
 use Symfony\Bundle\MakerBundle\Validator;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpKernel\Kernel;
+use Tito10047\UX\Sdc\Service\ComponentName;
 use Twig\Environment;
 use Twig\Error\Error as TwigError;
 
@@ -239,6 +241,9 @@ EOF
             ];
         }
 
+        // The class is UI\Alert\Alert, the component UI:Alert.
+        $twigComponentName = ComponentName::fromSegments([...$parts, $componentName, $componentName]);
+
         $this->generateComponentClass($generator, $fullNamespace . '\\' . $componentName, $directory);
 
         // The root element's class, which the stylesheet's rule selects: kebab-case, as CSS class names usually are.
@@ -291,7 +296,7 @@ EOF
                 [
                     'layout' => $action['layout'],
                     'block' => $action['block'],
-                    'full_twig_component_name' => implode(':', [...$parts, $componentName, $componentName]),
+                    'full_twig_component_name' => $twigComponentName,
                 ]
             );
         }
@@ -300,7 +305,10 @@ EOF
 
         $this->writeSuccessMessage($io);
 
-        $nextSteps = ['Next: Open your new component class and start customizing it.'];
+        $nextSteps = [
+            \sprintf('Render it with <info>%s</info>.', OutputFormatter::escape('<twig:' . $twigComponentName . ' />')),
+            'Next: Open your new component class and start customizing it.',
+        ];
         if (null !== $action) {
             $nextSteps = [...$nextSteps, '', ...$this->describeRouting($action['route_path'], $action['route_name'], $generator->getRootDirectory())];
         }

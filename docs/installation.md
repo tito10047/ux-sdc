@@ -33,7 +33,9 @@ available — and with contrib recipes allowed
 - creates the `src_component/` directory;
 - adds `{{ render_component_assets() }}` after `{{ importmap('app') }}` in
   `templates/base.html.twig`, and removes it again with `composer remove` (see
-  [Removing the bundle](#removing-the-bundle) for what it does not remove).
+  [Removing the bundle](#removing-the-bundle) for what it does not remove). If
+  your layout calls `importmap()` at the end of `<body>`, the line lands there
+  too: move both into `<head>`, see [step 4](#without-the-recipe).
 
 Flex also enables the bundle's loader controller in `assets/controllers.json`,
 which the bundle attaches to `<body>` by itself (see
@@ -110,6 +112,14 @@ import map, as the recipe puts it, component styles also come after the
 application's own. The recipe puts it inside `{% block javascripts %}`, next to
 the import map; a template that overrides that block keeps it with
 `{{ parent() }}`, as it has to for the import map anyway.
+
+The placeholder belongs in `<head>`, also in a layout that calls
+`{{ importmap() }}` at the end of `<body>`, where the recipe would put it as well.
+Component stylesheets in `<body>` load only once the browser gets there, and
+Turbo Drive, which merges `<head>` on each visit, does not track them. Move
+`{{ importmap() }}` into `<head>` and put the placeholder right after it: leaving
+the import map in `<body>` under a placeholder in `<head>` puts module scripts
+before it, which the bundle reports.
 
 For Live Components and Turbo, also enable the loader controller in
 `assets/controllers.json`; the bundle attaches it to `<body>` — see

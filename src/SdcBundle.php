@@ -17,6 +17,7 @@ use Symfony\Component\DependencyInjection\Extension\ExtensionInterface;
 use Symfony\Component\HttpKernel\Bundle\Bundle;
 use Tito10047\UX\Sdc\CompilerPass\AssetComponentCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\ComponentIconsCompilerPass;
+use Tito10047\UX\Sdc\CompilerPass\ComponentNamePass;
 use Tito10047\UX\Sdc\CompilerPass\ComponentRoutesCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\ProfilerCompilerPass;
 use Tito10047\UX\Sdc\CompilerPass\SdcComponentAttributePass;
@@ -57,6 +58,7 @@ class SdcBundle extends Bundle
         parent::build($container);
 
         $container->addCompilerPass(new SdcComponentAttributePass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, SdcComponentAttributePass::PRIORITY);
+        $container->addCompilerPass(new ComponentNamePass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, ComponentNamePass::PRIORITY);
         $container->addCompilerPass(new AssetComponentCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, AssetComponentCompilerPass::PRIORITY);
         $container->addCompilerPass(new StimulusControllerPathsCompilerPass());
         $container->addCompilerPass(new ImportMapCompilerPass());

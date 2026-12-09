@@ -166,7 +166,7 @@ class MakeSdcComponentTest extends IntegrationTestCase
 
         /** @var ComponentRendererInterface $renderer */
         $renderer = self::getContainer()->get('ux.twig_component.component_renderer');
-        $html = $renderer->createAndRender('UI:Alert:Alert');
+        $html = $renderer->createAndRender('UI:Alert');
 
         $generator = self::getContainer()->get('stimulus.asset_mapper.controllers_map_generator');
         $this->assertInstanceOf(ControllersMapGenerator::class, $generator);

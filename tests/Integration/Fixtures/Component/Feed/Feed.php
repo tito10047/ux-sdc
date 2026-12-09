@@ -20,7 +20,7 @@ use Tito10047\UX\Sdc\Attribute\Asset;
  */
 #[AsTwigComponent]
 #[Asset(component: FeedItem::class)]
-#[Asset(component: 'Anonymous:Icon:Icon')]
+#[Asset(component: 'Anonymous:Icon')]
 final class Feed
 {
 }

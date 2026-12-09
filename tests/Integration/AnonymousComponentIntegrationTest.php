@@ -22,7 +22,7 @@ use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
  * pipelines (issue #3).
  *
  * The page (Fixtures/templates/anonymous.html.twig) renders
- * `Anonymous:Notice:Notice` (CSS and JS), which renders `Anonymous:Icon:Icon`
+ * `Anonymous:Notice` (CSS and JS), which renders `Anonymous:Icon`
  * (CSS); `Anonymous:Plain` (an `index.html.twig` without assets); and the class
  * component `AutoDiscovery:AutoDiscoveryComponent`.
  */
@@ -114,7 +114,7 @@ final class AnonymousComponentIntegrationTest extends FunctionalTestCase
         $finder = self::getContainer()->get('ux.twig_component.component_template_finder');
         $this->assertInstanceOf(ComponentTemplateFinderInterface::class, $finder);
         $this->assertNull($finder->findAnonymousComponentTemplate('Anonymous:Page:PageAction'));
-        $this->assertSame('Anonymous/Notice/Notice.html.twig', $finder->findAnonymousComponentTemplate('Anonymous:Notice:Notice'));
+        $this->assertSame('Anonymous/Notice/Notice.html.twig', $finder->findAnonymousComponentTemplate('Anonymous:Notice'));
 
         $registry = self::getContainer()->get(SdcMetadataRegistry::class);
         $this->assertInstanceOf(SdcMetadataRegistry::class, $registry);

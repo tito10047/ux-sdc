@@ -165,6 +165,19 @@ final class ComponentMetadataResolverTest extends TestCase
     }
 
     /**
+     * `__main__` is the name Twig's filesystem loader gives the main namespace,
+     * and the one TwigBundle registers its default path under from Symfony 8.2
+     * on: the template gets the name without a namespace, never `@__main__/…`.
+     */
+    public function testTheMainNamespaceByName(): void
+    {
+        $roots = [self::FIXTURES . '/' => 'component', self::FIXTURES => '__main__'];
+
+        $this->assertSame('Alert/Alert.html.twig', (new ComponentMetadataResolver($roots, [], true))->resolve(Alert::class)->template);
+        $this->assertSame('Alert/Alert.html.twig', (new ComponentMetadataResolver(array_reverse($roots, true), [], true))->resolve(Alert::class)->template);
+    }
+
+    /**
      * A logical path depends on the AssetMapper paths alone, prefixed with
      * their namespace; the Twig namespace plays no part in it.
      */
@@ -348,6 +361,17 @@ final class ComponentMetadataResolverTest extends TestCase
     }
 
     /**
+     * `templates/`, as TwigBundle registers it from Symfony 8.2 on: in the main
+     * namespace by its name, `__main__`.
+     */
+    public function testResolvesAnAnonymousComponentOfTheMainNamespaceRegisteredByName(): void
+    {
+        $metadata = (new ComponentMetadataResolver([self::FIXTURES => '__main__'], [self::FIXTURES], true))->resolveAnonymous('components/Notice.html.twig');
+
+        $this->assertSame(['components/Notice.css', 'components/Notice.js'], array_column($metadata->assets, 'path'));
+    }
+
+    /**
      * The template is looked up in the Twig paths of its namespace; the assets
      * are named after their AssetMapper path, whatever the Twig namespace.
      */
@@ -435,6 +459,8 @@ final class ComponentMetadataResolverTest extends TestCase
         yield 'namespace' => [[self::FIXTURES => 'ui'], '@ui/components/Notice.html.twig', $notice];
         yield 'main namespace is not a named one' => [[self::FIXTURES => 'ui'], 'components/Notice.html.twig', null];
         yield 'named namespace is not the main one' => [[self::FIXTURES], '@ui/components/Notice.html.twig', null];
+        yield 'main namespace by name' => [[self::FIXTURES], '@__main__/components/Notice.html.twig', $notice];
+        yield 'main namespace registered by name' => [[self::FIXTURES => '__main__'], 'components/Notice.html.twig', $notice];
         yield 'namespace without a path' => [[self::FIXTURES => 'ui'], '@ui', null];
         yield 'missing' => [[self::FIXTURES], 'components/Missing.html.twig', null];
     }
