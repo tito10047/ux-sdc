@@ -8,14 +8,45 @@ script and Stimulus controller next to it. A template without a class is an
 ## Component names
 
 The component name is the class name relative to `component_namespace`, with
-`\` as `:` — `App\Component\Alert\Alert` is `Alert:Alert`, and
-`App\Component\UI\Button\Button` is `UI:Button:Button`:
+`\` as `:`. A component class lives in a directory of its own name, so when the
+class name repeats the directory name, the name says it once:
+
+| Class | Component name |
+|-------|----------------|
+| `App\Component\Alert\Alert` | `Alert` |
+| `App\Component\UI\IBoxTable\IBoxTable` | `UI:IBoxTable` |
+| `App\Component\Forum\Scheduler\ForumBox` | `Forum:Scheduler:ForumBox` |
+| `App\Component\Admin\MyTask\TaskFilter` | `Admin:MyTask:TaskFilter` |
+| `App\Component\Foo` | `Foo` |
 
 ```twig
-<twig:Alert:Alert type="success" message="Saved." />
+<twig:Alert type="success" message="Saved." />
+<twig:UI:IBoxTable />
+{{ component('UI:IBoxTable') }}
 ```
 
-Pass a name to the attribute to choose another one: `#[AsSdcComponent('Alert')]`.
+Only the last segment is dropped, and only when it is the same as the one
+before it, case included. There is no option to turn it off and no alias for
+the long name: `<twig:UI:IBoxTable:IBoxTable>` is no component. Before 1.0 the
+name kept every segment (`UI:IBoxTable:IBoxTable`); see
+[UPGRADE.md](../UPGRADE.md) for the migration.
+
+The files next to the class keep the class name (`IBoxTable.html.twig`,
+`IBoxTable.css`, `IBoxTable_controller.js`), and so does its Stimulus controller,
+`UI--IBoxTable--IBoxTable` (see [Stimulus controllers](#stimulus-controllers)).
+
+Pass a name to the attribute to choose another one, the long name included:
+`#[AsSdcComponent('Alert:Alert')]`, `#[AsTwigComponent('Banner')]`. An explicit
+name is used as it is.
+
+Two components cannot share a name. When dropping the segment gives a class the
+name of another one — `App\Component\UI\IBoxTable` and
+`App\Component\UI\IBoxTable\IBoxTable` would both be `UI:IBoxTable` — the
+container build fails and names both classes: give one of them an explicit name,
+or move or rename one of them. A class and an
+[anonymous component](#anonymous-components) of one name, or two anonymous
+components, cannot be seen when the container is built: `debug:sdc` reports them
+(see [Diagnostics](diagnostics.md#debugsdc)).
 
 ## Co-located files
 
@@ -95,6 +126,15 @@ export default class extends Controller {
 The name is the class path relative to `component_namespace`, with `\` as `--`
 and `_` as `-`, case kept: `Alert/Alert.php` → `Alert--Alert`,
 `UI/Date_Picker/Date_Picker.php` → `UI--Date-Picker--Date-Picker`.
+
+Unlike the [component name](#component-names), the controller name keeps a
+repeated last segment: `<twig:UI:IBoxTable>` has the controller
+`UI--IBoxTable--IBoxTable`. StimulusBundle names a controller after the path of
+its file, `UI/IBoxTable/IBoxTable_controller.js`, and `{{ controller }}` has to
+be the name it registers; shortening it would mean renaming the controllers
+StimulusBundle maps, which it does not allow from outside. So `data-controller`,
+`stimulus_controller(controller)`, `stimulus_target()`/`stimulus_action()` and
+outlets use the long name.
 
 - No trait or interface is needed. A `controller` the component exposes itself
   (a public property, `#[ExposeInTemplate]`) is left alone.
@@ -253,14 +293,20 @@ src_component/
 ```
 
 ```twig
-<twig:Notice:Notice message="Saved" />
+<twig:Notice message="Saved" />
 ```
 
 The bundle lets Twig Components find anonymous components in `ux_components_dir`,
-named after their path the way a class there is: `Notice/Notice.html.twig` is
-`Notice:Notice`, and `Notice/index.html.twig` is `Notice`. Twig Components' own
+named after their path the way a class there is, without a repeated last segment
+(see [Component names](#component-names)): `Notice/Notice.html.twig` is
+`Notice`, `UI/Badge/Badge.html.twig` is `UI:Badge`, `UI/Badge.html.twig` is
+`UI:Badge` too, and `Notice/index.html.twig` is `Notice`. For one name, the
+bundle looks for `UI/Badge.html.twig`, then `UI/Badge/Badge.html.twig`, then
+`UI/Badge/index.html.twig`; the first one found is rendered, and `debug:sdc`
+reports the others. Twig Components' own
 `anonymous_template_directory` (`templates/components/` in a Flex application) is
-looked up first, and a component class of the same name wins over both. An
+looked up first, with its own rules (`templates/components/UI/Badge/Badge.html.twig`
+stays `UI:Badge:Badge`), and a component class of the same name wins over both. An
 anonymous component found there gets its assets by the same rules as any other
 file (see [Where components can live](#where-components-can-live)):
 `templates/components/Button.css` is not served by AssetMapper, so it is left out
@@ -306,7 +352,8 @@ This applies to `ux_components_dir`; Twig Components' own
 An anonymous component gets no `controller` variable: its template name does not
 tell where the file is without looking it up on every render. Name its Stimulus
 controller instead — `{{ stimulus_controller('Notice--Notice') }}` for a
-`Notice_controller.js` next to the template.
+`Notice_controller.js` next to the template: the controller is named after the
+path of its file, while the component is `Notice`.
 
 `auto_discovery: false` leaves anonymous components without assets: there is
 nothing to declare them with.

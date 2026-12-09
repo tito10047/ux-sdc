@@ -27,10 +27,10 @@ use Tito10047\UX\Sdc\Tests\Integration\Fixtures\Library\Badge\Badge;
  * `debug:sdc` over a component directory of its own (Fixtures/DebugSdc): one
  * component without a problem, one per problem the command finds, and a
  * component outside ux_components_dir whose files AssetMapper does not serve.
- * Anonymous components: `Notice:Notice` in the component directory, `Card` in
+ * Anonymous components: `Notice` in the component directory, `Card` in
  * the anonymous template directory of Twig Components under a Twig default
  * path of its own (Fixtures/DebugSdcTemplates), whose CSS AssetMapper does not
- * serve, and a template there that a component class shadows (`Alert:Alert`).
+ * serve. Two components of one name are in ComponentNameCollapseTest.
  *
  * Every case runs with both metadata pipelines: they must describe the
  * components the same way.
@@ -55,7 +55,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
     #[DataProvider('metadataCache')]
     public function testDescribesAComponentWithoutProblems(bool $metadataCache): void
     {
-        $alert = $this->json($metadataCache)['Alert:Alert'];
+        $alert = $this->json($metadataCache)['Alert'];
 
         $assetMapper = self::getContainer()->get(AssetMapperInterface::class);
         $this->assertInstanceOf(AssetMapperInterface::class, $assetMapper);
@@ -103,7 +103,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
     #[DataProvider('metadataCache')]
     public function testFlagsAssetsThatDoNotLoad(bool $metadataCache): void
     {
-        $broken = $this->json($metadataCache)['Broken:Broken'];
+        $broken = $this->json($metadataCache)['Broken'];
 
         $this->assertSame(Broken::class, $broken['class']);
         $this->assertSame([
@@ -121,7 +121,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
     #[DataProvider('metadataCache')]
     public function testFlagsAnExplicitTemplateThatDoesNotExist(bool $metadataCache): void
     {
-        $explicit = $this->json($metadataCache)['Explicit:Explicit'];
+        $explicit = $this->json($metadataCache)['Explicit'];
 
         $this->assertSame(['name' => 'debug_sdc/missing.html.twig', 'origin' => 'explicit', 'found' => false], $explicit['template']);
         $this->assertSame(['The template "debug_sdc/missing.html.twig" named in the registration of the component does not exist.'], $explicit['problems']);
@@ -140,13 +140,13 @@ final class DebugSdcCommandTest extends IntegrationTestCase
 
         $components = $this->json($metadataCache);
 
-        $this->assertSame(['name' => 'Controlled--Controlled', 'set_by_component' => false, 'used' => true, 'registered' => false], $components['Controlled:Controlled']['stimulus_controller']);
-        $this->assertCount(1, $components['Controlled:Controlled']['problems']);
-        $this->assertStringContainsString('uses the Stimulus controller "Controlled--Controlled", which StimulusBundle does not know', $components['Controlled:Controlled']['problems'][0]);
-        $this->assertStringContainsString('"Controlled_controller.js"', $components['Controlled:Controlled']['problems'][0]);
+        $this->assertSame(['name' => 'Controlled--Controlled', 'set_by_component' => false, 'used' => true, 'registered' => false], $components['Controlled']['stimulus_controller']);
+        $this->assertCount(1, $components['Controlled']['problems']);
+        $this->assertStringContainsString('uses the Stimulus controller "Controlled--Controlled", which StimulusBundle does not know', $components['Controlled']['problems'][0]);
+        $this->assertStringContainsString('"Controlled_controller.js"', $components['Controlled']['problems'][0]);
 
-        $this->assertSame(['name' => 'Quiet--Quiet', 'set_by_component' => false, 'used' => false, 'registered' => false], $components['Quiet:Quiet']['stimulus_controller']);
-        $this->assertSame([], $components['Quiet:Quiet']['problems']);
+        $this->assertSame(['name' => 'Quiet--Quiet', 'set_by_component' => false, 'used' => false, 'registered' => false], $components['Quiet']['stimulus_controller']);
+        $this->assertSame([], $components['Quiet']['problems']);
     }
 
     /**
@@ -163,16 +163,16 @@ final class DebugSdcCommandTest extends IntegrationTestCase
 
         $components = $this->json($metadataCache);
 
-        $this->assertSame(['name' => 'Controlled--Controlled', 'set_by_component' => false, 'used' => true, 'registered' => null], $components['Controlled:Controlled']['stimulus_controller']);
-        $this->assertSame([], $components['Controlled:Controlled']['problems']);
-        $this->assertSame(['name' => 'Quiet--Quiet', 'set_by_component' => false, 'used' => false, 'registered' => null], $components['Quiet:Quiet']['stimulus_controller']);
-        $this->assertSame([], $components['Quiet:Quiet']['problems']);
+        $this->assertSame(['name' => 'Controlled--Controlled', 'set_by_component' => false, 'used' => true, 'registered' => null], $components['Controlled']['stimulus_controller']);
+        $this->assertSame([], $components['Controlled']['problems']);
+        $this->assertSame(['name' => 'Quiet--Quiet', 'set_by_component' => false, 'used' => false, 'registered' => null], $components['Quiet']['stimulus_controller']);
+        $this->assertSame([], $components['Quiet']['problems']);
 
         $display = $this->execute($metadataCache, [])->getDisplay();
-        $this->assertMatchesRegularExpression('~^\s+Controlled:Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+Controlled--Controlled\s*$~m', $display);
-        $this->assertMatchesRegularExpression('~^\s+Quiet:Quiet\s+Quiet/Quiet\.html\.twig \(co-located\)\s+-\s+-\s+-\s+-\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+Controlled--Controlled\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+Quiet\s+Quiet/Quiet\.html\.twig \(co-located\)\s+-\s+-\s+-\s+-\s*$~m', $display);
 
-        $tester = $this->execute($metadataCache, ['name' => 'Controlled:Controlled']);
+        $tester = $this->execute($metadataCache, ['name' => 'Controlled']);
         $tester->assertCommandIsSuccessful();
         $this->assertMatchesRegularExpression('~^\s+Stimulus controller\s+Controlled--Controlled \(not checked without StimulusBundle\)\s*$~m', $tester->getDisplay());
         $this->assertStringContainsString('[OK] No problems found.', $tester->getDisplay());
@@ -208,7 +208,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
         $assetMapper = self::getContainer()->get(AssetMapperInterface::class);
         $this->assertInstanceOf(AssetMapperInterface::class, $assetMapper);
 
-        $notice = $components['Notice:Notice'];
+        $notice = $components['Notice'];
         $this->assertNull($notice['class']);
         $this->assertSame(['name' => 'Notice/Notice.html.twig', 'origin' => 'anonymous', 'found' => true], $notice['template']);
         $this->assertSame([
@@ -233,8 +233,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
         $this->assertCount(1, $card['problems']);
         $this->assertStringStartsWith('"' . realpath(__DIR__ . '/Fixtures/DebugSdcTemplates/components/Card.css') . '" next to the template is outside every AssetMapper path (', $card['problems'][0]);
 
-        // components/Alert/Alert.html.twig would be <twig:Alert:Alert>, which is the class.
-        $this->assertSame(Alert::class, $components['Alert:Alert']['class']);
+        $this->assertSame(Alert::class, $components['Alert']['class']);
         // The page of the AlertAction controller, next to it, is no component.
         $this->assertArrayNotHasKey('Alert:AlertAction', $components);
     }
@@ -242,7 +241,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
     #[DataProvider('metadataCache')]
     public function testShowsAnAnonymousComponentInDetail(bool $metadataCache): void
     {
-        $tester = $this->execute($metadataCache, ['name' => 'Notice:Notice']);
+        $tester = $this->execute($metadataCache, ['name' => 'Notice']);
         $tester->assertCommandIsSuccessful();
         $display = $tester->getDisplay();
 
@@ -261,21 +260,21 @@ final class DebugSdcCommandTest extends IntegrationTestCase
         $display = $tester->getDisplay();
 
         $this->assertMatchesRegularExpression('/^\s+Component\s+Template\s+CSS\s+JS\s+Preload\s+Stimulus controller\s*$/m', $display);
-        $this->assertMatchesRegularExpression('~^\s+Alert:Alert\s+Alert/Alert\.html\.twig \(co-located\)\s+Alert/Alert\.css\s+Alert/Alert\.js\s+Alert/Alert\.woff2 \(#\[Asset\]\)\s+Alert--Alert\s*$~m', $display);
-        $this->assertMatchesRegularExpression('~^\s+⚠ Broken:Broken\s+⚠ /Broken/Broken\.html\.twig \(default\)\s+https://cdn\.example\.com/broken\.css \(#\[Asset\]\)\s+-\s+https://cdn\.example\.com/broken\.woff2 \(#\[Asset\]\)\s+-\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+Alert\s+Alert/Alert\.html\.twig \(co-located\)\s+Alert/Alert\.css\s+Alert/Alert\.js\s+Alert/Alert\.woff2 \(#\[Asset\]\)\s+Alert--Alert\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+⚠ Broken\s+⚠ /Broken/Broken\.html\.twig \(default\)\s+https://cdn\.example\.com/broken\.css \(#\[Asset\]\)\s+-\s+https://cdn\.example\.com/broken\.woff2 \(#\[Asset\]\)\s+-\s*$~m', $display);
         $this->assertMatchesRegularExpression('~^\s+⚠ missing/broken\.css \(#\[AsSdcComponent\]\)\s*$~m', $display);
         $this->assertMatchesRegularExpression(self::hasStimulusBundle()
-            ? '~^\s+⚠ Controlled:Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+⚠ Controlled--Controlled\s*$~m'
-            : '~^\s+Controlled:Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+Controlled--Controlled\s*$~m', $display);
-        $this->assertMatchesRegularExpression('~^\s+⚠ Explicit:Explicit\s+⚠ debug_sdc/missing\.html\.twig \(explicit\)~m', $display);
-        $this->assertMatchesRegularExpression('~^\s+Quiet:Quiet\s+Quiet/Quiet\.html\.twig \(co-located\)\s+-\s+-\s+-\s+-\s*$~m', $display);
-        $this->assertMatchesRegularExpression('~^\s+Notice:Notice\s+Notice/Notice\.html\.twig \(anonymous\)\s+Notice/Notice\.css\s+-\s+-\s+-\s*$~m', $display);
+            ? '~^\s+⚠ Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+⚠ Controlled--Controlled\s*$~m'
+            : '~^\s+Controlled\s+Controlled/Controlled\.html\.twig \(co-located\)\s+-\s+-\s+-\s+Controlled--Controlled\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+⚠ Explicit\s+⚠ debug_sdc/missing\.html\.twig \(explicit\)~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+Quiet\s+Quiet/Quiet\.html\.twig \(co-located\)\s+-\s+-\s+-\s+-\s*$~m', $display);
+        $this->assertMatchesRegularExpression('~^\s+Notice\s+Notice/Notice\.html\.twig \(anonymous\)\s+Notice/Notice\.css\s+-\s+-\s+-\s*$~m', $display);
         $this->assertMatchesRegularExpression('~^\s+⚠ Card\s+components/Card\.html\.twig \(anonymous\)\s+-\s+-\s+-\s+-\s*$~m', $display);
 
-        $this->assertStringContainsString('Broken:Broken (' . Broken::class . ')', $display);
+        $this->assertStringContainsString('Broken (' . Broken::class . ')', $display);
         $this->assertStringContainsString('Card (components/Card.html.twig)', $display);
-        $this->assertStringNotContainsString('Alert:Alert (' . Alert::class . ')', $display, 'A component without problems has no section.');
-        // The missing controller of Controlled:Controlled is one of them only with StimulusBundle.
+        $this->assertStringNotContainsString('Alert (' . Alert::class . ')', $display, 'A component without problems has no section.');
+        // The missing controller of Controlled is one of them only with StimulusBundle.
         $this->assertStringContainsString(\sprintf('[WARNING] %d problems found.', self::hasStimulusBundle() ? 7 : 6), $display);
         $this->assertStringContainsString($metadataCache ? 'Metadata from the build-time cache' : 'Metadata resolved from the files next to each class', $display);
     }
@@ -285,7 +284,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
         $this->assertSame(Command::FAILURE, $this->execute(true, ['--strict' => true])->getStatusCode());
         $this->assertSame(Command::FAILURE, $this->execute(true, ['--strict' => true, '--format' => 'json'])->getStatusCode());
 
-        $tester = $this->execute(true, ['name' => 'Alert:Alert', '--strict' => true]);
+        $tester = $this->execute(true, ['name' => 'Alert', '--strict' => true]);
         $tester->assertCommandIsSuccessful();
         $this->assertStringContainsString('[OK] No problems found.', $tester->getDisplay());
     }
@@ -297,7 +296,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
     #[DataProvider('metadataCache')]
     public function testShowsASingleComponentInDetail(bool $metadataCache): void
     {
-        $tester = $this->execute($metadataCache, ['name' => 'Alert:Alert']);
+        $tester = $this->execute($metadataCache, ['name' => 'Alert']);
         $tester->assertCommandIsSuccessful();
         $display = $tester->getDisplay();
 
@@ -331,13 +330,13 @@ final class DebugSdcCommandTest extends IntegrationTestCase
      */
     public static function filters(): iterable
     {
-        yield 'exact name' => ['Alert:Alert', ['Alert:Alert']];
-        yield 'part of a name, any case' => ['alert', ['Alert:Alert']];
-        yield 'class' => [Broken::class, ['Broken:Broken']];
-        yield 'class with a leading backslash' => ['\\' . Broken::class, ['Broken:Broken']];
+        yield 'exact name' => ['Alert', ['Alert']];
+        yield 'part of a name, any case' => ['alert', ['Alert']];
+        yield 'class' => [Broken::class, ['Broken']];
+        yield 'class with a leading backslash' => ['\\' . Broken::class, ['Broken']];
         yield 'part of a class' => ['Fixtures\\Library', ['LibraryBadge']];
-        yield 'part of several' => ['ro', ['Broken:Broken', 'Controlled:Controlled']];
-        yield 'anonymous' => ['notice', ['Notice:Notice']];
+        yield 'part of several' => ['ro', ['Broken', 'Controlled']];
+        yield 'anonymous' => ['notice', ['Notice']];
     }
 
     public function testFailsWhenNothingMatches(): void
@@ -362,7 +361,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
         $this->assertNotNull(self::$kernel);
         $tester = new CommandCompletionTester((new Application(self::$kernel))->find('debug:sdc'));
 
-        $this->assertSame(['Alert:Alert', 'Broken:Broken', 'Card', 'Controlled:Controlled', 'Explicit:Explicit', 'LibraryBadge', 'Notice:Notice', 'Quiet:Quiet'], $tester->complete(['']));
+        $this->assertSame(['Alert', 'Broken', 'Card', 'Controlled', 'Explicit', 'LibraryBadge', 'Notice', 'Quiet'], $tester->complete(['']));
         $this->assertSame(['txt', 'json'], $tester->complete(['--format', '']));
     }
 
@@ -381,7 +380,7 @@ final class DebugSdcCommandTest extends IntegrationTestCase
 
         $output = $this->decode($tester);
         $this->assertSame($metadataCache, $output['metadata_cache']);
-        $this->assertSame(['Alert:Alert', 'Broken:Broken', 'Card', 'Controlled:Controlled', 'Explicit:Explicit', 'LibraryBadge', 'Notice:Notice', 'Quiet:Quiet'], array_column($output['components'], 'name'), 'Sorted by name.');
+        $this->assertSame(['Alert', 'Broken', 'Card', 'Controlled', 'Explicit', 'LibraryBadge', 'Notice', 'Quiet'], array_column($output['components'], 'name'), 'Sorted by name.');
 
         return array_column($output['components'], null, 'name');
     }

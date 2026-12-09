@@ -2,7 +2,7 @@
 
 ## From 0.4 to 1.0
 
-Most applications need four things:
+Most applications need five things:
 
 1. Require `tito10047/ux-sdc:^1.0`.
 2. Put `{{ render_component_assets() }}` after `{{ importmap() }}` in the layout,
@@ -13,6 +13,8 @@ Most applications need four things:
 4. If you copied `sdc_loader_controller.js` or read the `X-SDC-Assets-CSS`/`-JS`
    headers yourself, switch to the `X-SDC-Assets` header
    ([One `X-SDC-Assets` header](#one-x-sdc-assets-header-replaces-x-sdc-assets-css-and-x-sdc-assets-js)).
+5. Rename the components whose name repeats its last segment, `<twig:UI:Alert:Alert>`
+   → `<twig:UI:Alert>` ([A repeated last segment is dropped from the component name](#a-repeated-last-segment-is-dropped-from-the-component-name)).
 
 The rest of this page lists every change that can affect an application, grouped by
 area. Each entry says what changed and what to do, if anything.
@@ -99,6 +101,55 @@ New options, all with defaults that need no change: `metadata_cache`,
 (see [Configuration](docs/configuration.md)).
 
 ### Templates and assets
+
+#### A repeated last segment is dropped from the component name
+
+- **Before:** a class in `component_namespace` was named after its whole path:
+  `App\Component\UI\Alert\Alert` was `UI:Alert:Alert`, `App\Component\Alert\Alert`
+  was `Alert:Alert`.
+- **After:** when the class name is the name of its directory, it is left out:
+  `UI:Alert`, `Alert`. A class of a shared directory keeps every segment
+  (`App\Component\Forum\Scheduler\ForumBox` is still `Forum:Scheduler:ForumBox`),
+  and so does an explicit name (`#[AsSdcComponent('X')]`, `#[AsTwigComponent('X')]`,
+  the `key` of a `twig.component` tag) and a component outside
+  `component_namespace`. There is no option and no alias: `<twig:UI:Alert:Alert>`
+  fails with *Unknown component "UI:Alert:Alert"*. See
+  [Component names](docs/components.md#component-names).
+- **Unchanged:** the files next to the class (`UI/Alert/Alert.html.twig`,
+  `Alert.css`, `Alert_controller.js`) and the Stimulus controller, which
+  StimulusBundle names after the path of its file: `data-controller`,
+  `{{ controller }}`, `stimulus_controller(controller)`, targets, actions and
+  outlets keep `UI--Alert--Alert`.
+- **Two components of one name fail the build:** with
+  `App\Component\UI\Alert` and `App\Component\UI\Alert\Alert`, both now `UI:Alert`,
+  the container build fails with *The component classes … are all named "UI:Alert"*.
+  Give one of them an explicit name, or move or rename one of them.
+- **What to do:** rename every use of such a component. These find the
+  candidates — `<twig:…>`, `component('…')`, `{% component '…' %}`,
+  `#[Asset(component: '…')]`, and names in PHP or JavaScript such as
+  `emitTo()`/`emitUp()` targets of Live Components or `createLiveComponent()` and
+  `mountTwigComponent()` in tests (GNU grep; `rg -nP` works too):
+
+  ```bash
+  grep -rnP '\b(?:\w+:)*(\w+):\1\b(?!:)' templates src src_component assets tests
+  ```
+
+  and this rewrites the names whose last two segments are equal, in a `<twig:…>`
+  tag and in a quoted string, leaving `UI:UI:Button` and
+  `Forum:Scheduler:ForumBox` alone:
+
+  ```bash
+  grep -rlP '\b(?:\w+:)*(\w+):\1\b(?!:)' templates src src_component assets tests \
+    | xargs perl -pi -e 's{(</?twig:)((?:\w+:)*?)(\w+):\3(?=[\s/>])}{$1$2$3}g; s{(["\x27])((?:\w+:)*?)(\w+):\3(?=\1)}{$1$2$3}g'
+  ```
+
+  Review the diff: a component of a bundle or outside `component_namespace`, or one
+  with an explicit name, keeps its long name, and a quoted `a:a` that is no
+  component name would be changed too. Leave `data-controller`, `{{ controller }}`
+  and Stimulus identifiers as they are. To postpone the rename of a component,
+  give it its old name explicitly: `#[AsSdcComponent('UI:Alert:Alert')]`.
+  Anonymous components in `ux_components_dir` are new in 1.0 and follow the same
+  rule (`Notice/Notice.html.twig` is `<twig:Notice>`).
 
 #### Component scripts are ES modules
 
@@ -206,7 +257,8 @@ New options, all with defaults that need no change: `metadata_cache`,
 - **Before:** a template without a class in `ux_components_dir` was not a component,
   and anonymous components got no assets.
 - **After:** `src_component/Notice/Notice.html.twig` renders as
-  `<twig:Notice:Notice>` with `Notice.css` and `Notice.js` next to it; Twig
+  `<twig:Notice>` with `Notice.css` and `Notice.js` next to it (named like a class
+  there, see [above](#a-repeated-last-segment-is-dropped-from-the-component-name)); Twig
   Components' `anonymous_template_directory` and component classes take precedence.
   A template next to a PHP file of the same name is not an anonymous component.
 - **What to do:** nothing; existing names keep resolving as before.

@@ -87,10 +87,12 @@ final class Alert
 .alert-success { background: #e6f4ea; }
 ```
 
-Render it from any template:
+Render it from any template — a class named like its directory is named after
+the directory, `App\Component\Alert\Alert` is `Alert`
+([Component names](docs/components.md#component-names)):
 
 ```twig
-<twig:Alert:Alert type="success" message="Saved." />
+<twig:Alert type="success" message="Saved." />
 ```
 
 A page that renders an Alert gets

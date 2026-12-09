@@ -80,7 +80,7 @@ final class MakeSdcComponentActionTest extends FunctionalTestCase
             {% extends '$layout' %}
 
             {% block $block %}
-                <twig:Page:Homepage:Homepage />
+                <twig:Page:Homepage />
             {% endblock %}
 
             TWIG, file_get_contents(self::COMPONENT_DIR.'/Page/Homepage/HomepageAction.html.twig'));

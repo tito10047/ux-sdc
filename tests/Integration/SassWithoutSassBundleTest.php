@@ -58,7 +58,7 @@ final class SassWithoutSassBundleTest extends FunctionalTestCase
         $this->assertIsArray($output);
         $components = array_column($output['components'], null, 'name');
 
-        foreach (['Card:Card', 'Notice:Notice'] as $name) {
+        foreach (['Card', 'Notice'] as $name) {
             $this->assertSame([], $components[$name]['assets'], $name);
             $this->assertCount(1, $components[$name]['problems'], $name);
             $this->assertStringContainsString('composer require symfonycasts/sass-bundle', $components[$name]['problems'][0], $name);

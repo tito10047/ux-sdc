@@ -16,6 +16,10 @@ src_component/UI/Alert/
 └── Alert_controller.js  # only with --stimulus, or when confirmed interactively
 ```
 
+The component is `UI:Alert`, the name given to the maker (see
+[Component names](components.md#component-names)), and the maker says so:
+*Render it with `<twig:UI:Alert />`*.
+
 For `UI:DatePicker` with `--stimulus`:
 
 ```php
@@ -45,7 +49,8 @@ final class DatePicker
 ```
 
 `DatePicker_controller.js` is a Stimulus controller with an empty `connect()`.
-Its name, `UI--DatePicker--DatePicker`, keeps capitals, so Stimulus does not call
+Its name, `UI--DatePicker--DatePicker`, is the path of the file — the component is
+`UI:DatePicker`, the controller keeps the class name twice — and keeps capitals, so Stimulus does not call
 its `…ValueChanged()` callbacks; see
 [Capital letters in controller names](components.md#capital-letters-in-controller-names).
 
@@ -135,7 +140,7 @@ final class HomepageAction extends AbstractController
 {% extends 'base.html.twig' %}
 
 {% block body %}
-    <twig:Page:Homepage:Homepage />
+    <twig:Page:Homepage />
 {% endblock %}
 ```
 

@@ -59,8 +59,9 @@ documentation moved from the README to [`docs/`](docs/installation.md).
   `ComponentNamespaceInterface`. A `controller` the component exposes itself is
   kept; one inherited from the template around an embedded component is not.
 - Support anonymous components in `ux_components_dir`:
-  `src_component/Notice/Notice.html.twig` renders as `<twig:Notice:Notice>`
-  (`Notice/index.html.twig` as `<twig:Notice>`). Anonymous components get the CSS
+  `src_component/Notice/Notice.html.twig` renders as `<twig:Notice>`, named like a
+  component class there (`UI/Badge/Badge.html.twig` as `<twig:UI:Badge>`,
+  `Notice/index.html.twig` as `<twig:Notice>` too). Anonymous components get the CSS
   and JS named after their template, next to it, in both metadata pipelines —
   they used to get none ([#3](https://github.com/tito10047/ux-sdc/issues/3)).
   Twig Components' `anonymous_template_directory` and component classes take
@@ -111,6 +112,16 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 - `make:sdc-component` generates a Twig comment instead of an HTML comment that
   reached every page, and a Stimulus controller without `console.log()` that says
   which Stimulus features its capitalised name supports.
+- **BC break:** drop a repeated last segment from the name of a component class
+  in `component_namespace`: `App\Component\UI\Alert\Alert` is `UI:Alert` (was
+  `UI:Alert:Alert`), `App\Component\Alert\Alert` is `Alert`. A class of a shared
+  directory (`Forum:Scheduler:ForumBox`), an explicit name and a class outside the
+  namespace keep their names; there is no option and no alias for the long name.
+  The co-located files and the Stimulus controller (`UI--Alert--Alert`) keep the
+  class name. Two component classes that end up with one name fail the container
+  build; a class and an anonymous component, or two anonymous components, of one
+  name are a `debug:sdc` problem. `make:sdc-component` prints the name to render
+  ([upgrade](UPGRADE.md#a-repeated-last-segment-is-dropped-from-the-component-name)).
 - **BC break:** load component scripts as ES modules, `<script type="module">`,
   without a `Link` preload; `render_component_assets()` has to come after
   `{{ importmap() }}`. Opt out per asset with `attributes: ['type' => false]`

@@ -12,7 +12,7 @@ for an [anonymous component](components.md#anonymous-components)), and the ones
 ([Installation](installation.md#without-the-recipe), step 4) prints a placeholder.
 When the response is sent, the placeholder is replaced with the tags of the
 components rendered on the page, sorted by priority. On a page that renders an
-`Alert:Alert` with `Alert.css` and `Alert.js` next to its class, the `<head>` gets
+`Alert` with `Alert.css` and `Alert.js` next to its class, the `<head>` gets
 
 ```html
 <link rel="stylesheet" href="/assets/Alert/Alert-9c2e1d0.css" data-turbo-track="dynamic">

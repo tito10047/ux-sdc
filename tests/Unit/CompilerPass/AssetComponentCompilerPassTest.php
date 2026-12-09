@@ -21,6 +21,7 @@ use Symfony\Component\DependencyInjection\Exception\LogicException;
 use Symfony\Component\DependencyInjection\Reference;
 use Tito10047\UX\Sdc\Attribute\Asset;
 use Tito10047\UX\Sdc\CompilerPass\AssetComponentCompilerPass;
+use Tito10047\UX\Sdc\CompilerPass\ComponentNamePass;
 use Tito10047\UX\Sdc\Debug\ComponentInspector;
 use Tito10047\UX\Sdc\ImportMap\ComponentImportMapEntries;
 use Tito10047\UX\Sdc\Runtime\SdcMetadataRegistry;
@@ -405,6 +406,51 @@ final class AssetComponentCompilerPassTest extends TestCase
         $this->assertSame(['components/Notice.html.twig', 'Acme/components/Button.html.twig', 'Sass/Toast.html.twig'], array_keys($map['anonymous']));
         $this->assertSame(['components/Notice.css', 'components/Notice.js'], array_column($map['anonymous']['components/Notice.html.twig']['assets'], 'path'));
         $this->assertSame([], $map['anonymous']['components/Notice.html.twig']['problems']);
+        $this->assertSame('Alert/Alert.html.twig', $map['components'][Alert::class]['template']);
+    }
+
+    /**
+     * A template of the component directory named like its directory goes by
+     * the name of the directory (see ComponentName); the metadata cache keys
+     * it by its template all the same.
+     */
+    public function testNamesAnonymousTemplatesLikeTheirDirectory(): void
+    {
+        $componentsDir = __DIR__ . '/../Twig/Fixtures';
+        $container = $this->createContainer(metadataCache: true, autoDiscovery: true);
+        $container->register(ComponentInspector::class);
+        $container->register(ComponentMetadataResolver::class);
+        $container->setParameter('ux_sdc.ux_components_dir', $componentsDir);
+        $this->addTwigPaths($container, [$componentsDir]);
+        $container->register('ux.twig_component.component_template_finder', \stdClass::class)->setArguments([new Reference('twig.loader'), 'components/']);
+
+        (new AssetComponentCompilerPass())->process($container);
+
+        $this->assertSame([
+            'Tip.html.twig' => ['Tip'],
+            'Tip/Tip.html.twig' => ['Tip'],
+            'UI/Badge/Badge.html.twig' => ['UI:Badge'],
+        ], $container->getDefinition(ComponentInspector::class)->getArgument('$anonymousTemplates'), 'Card/Card.html.twig belongs to the class next to it.');
+        $this->assertSame(['Tip' => 'Tip.html.twig', 'UI:Badge' => 'UI/Badge/Badge.html.twig'], $container->getDefinition(ComponentMetadataResolver::class)->getArgument('$anonymousComponents'), 'A name two templates have goes to the first.');
+    }
+
+    /**
+     * The template ComponentNamePass gave a class, because it shortened its
+     * name, is the one Twig Components would have given it: not one the
+     * application chose, so the template next to the class is still looked up.
+     */
+    public function testATemplateComponentNamePassGaveIsNoExplicitTemplate(): void
+    {
+        $container = $this->createContainer(metadataCache: true, autoDiscovery: true, component: Alert::class, tag: ['key' => 'Alert', 'template' => '/Alert/Alert.html.twig']);
+        $container->setParameter(ComponentNamePass::DEFAULT_TEMPLATE_CLASSES_PARAMETER, [Alert::class]);
+        $container->register(ComponentInspector::class);
+        $this->addTwigPaths($container, [self::FIXTURES]);
+        $this->addAssetMapperPaths($container, [self::FIXTURES => '']);
+
+        (new AssetComponentCompilerPass())->process($container);
+
+        $this->assertSame([], $container->getDefinition(ComponentInspector::class)->getArgument('$classesWithExplicitTemplate'));
+        $map = require $this->cachePath;
         $this->assertSame('Alert/Alert.html.twig', $map['components'][Alert::class]['template']);
     }
 

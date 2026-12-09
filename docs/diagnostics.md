@@ -10,12 +10,12 @@ php bin/console debug:sdc
 ```
 
 ```
- ---------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
-  Component        Template                                CSS                        JS                  Preload                            Stimulus controller
- ---------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
-  UI:Alert:Alert   UI/Alert/Alert.html.twig (co-located)   UI/Alert/Alert.css         UI/Alert/Alert.js   UI/Alert/Inter.woff2 (#[Asset])    UI--Alert--Alert
-  ⚠ Legacy:Old     ⚠ /Legacy/Old.html.twig (default)       ⚠ css/old.css (#[Asset])   -                   -                                  -
- ---------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
+ -------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
+  Component      Template                                CSS                        JS                  Preload                            Stimulus controller
+ -------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
+  UI:Alert       UI/Alert/Alert.html.twig (co-located)   UI/Alert/Alert.css         UI/Alert/Alert.js   UI/Alert/Inter.woff2 (#[Asset])    UI--Alert--Alert
+  ⚠ Legacy:Old   ⚠ /Legacy/Old.html.twig (default)       ⚠ css/old.css (#[Asset])   -                   -                                  -
+ -------------- --------------------------------------- -------------------------- ------------------- ---------------------------------- ---------------------
 
 Legacy:Old (App\Component\Legacy\Old)
 -------------------------------------
@@ -25,9 +25,14 @@ Legacy:Old (App\Component\Legacy\Old)
 ```
 
 It flags (⚠) a file next to a class that is outside every Twig or AssetMapper
-path, an asset path the asset map does not know, a missing template, and a
+path, an asset path the asset map does not know, a missing template, a
 template that uses `{{ controller }}` when StimulusBundle has no controller of
-that name (without StimulusBundle the controller is shown as not checked).
+that name (without StimulusBundle the controller is shown as not checked), and
+an anonymous component that is never rendered because a class or another
+template has its name — `UI/Badge/Badge.html.twig` and `UI/Badge.html.twig` are
+both `UI:Badge` (see [Component names](components.md#component-names)); the
+problem is shown on the component that is rendered. Two component classes of one
+name fail the container build instead.
 Preloaded fonts and images have a column of their own. It reads the metadata from
 where the pages do — the build-time cache with `metadata_cache: true` — so it
 also shows a cache that predates a file you just added.
@@ -85,7 +90,7 @@ the default `controller_paths` of an application without
     },
     "components": [
         {
-            "name": "UI:Alert:Alert",
+            "name": "UI:Alert",
             "class": "App\\Component\\UI\\Alert\\Alert",
             "template": {"name": "UI/Alert/Alert.html.twig", "origin": "co-located", "found": true},
             "assets": [

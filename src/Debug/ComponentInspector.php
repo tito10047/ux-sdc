@@ -67,6 +67,9 @@ final class ComponentInspector
     /** @var array<string, string> name of an anonymous component => its template */
     private array $anonymousComponents = [];
 
+    /** @var array<string, list<string>> component name => the anonymous templates that have that name too, and are never rendered */
+    private array $shadowedTemplates = [];
+
     /**
      * @param ComponentFactory             $componentFactory            names a component class and its template the way Twig Components does
      * @param bool                         $metadataCache               whether `ux_sdc.metadata_cache` resolved to true
@@ -119,14 +122,36 @@ final class ComponentInspector
 
         // Each anonymous template under the first of its names Twig Components
         // resolves to it.
+        $unreachable = [];
         foreach ($this->anonymousTemplates as $template => $names) {
             foreach ($names as $name) {
                 if (!\array_key_exists($name, $components) && $template === $this->templateFinder->findAnonymousComponentTemplate($name)) {
                     $components[$name] = null;
                     $this->anonymousComponents[$name] = $template;
 
-                    break;
+                    continue 2;
                 }
+            }
+
+            $unreachable[$template] = $names;
+        }
+
+        // A template none of whose names leads to it, because a class or
+        // another template has the name: two components of one name, and one
+        // of them is never rendered. Not a template of a bundle
+        // (`@Acme/components/Button.html.twig`) that one of the application
+        // has the name of: that is how an application overrides it.
+        foreach ($unreachable as $template => $names) {
+            foreach ($names as $name) {
+                if (!\array_key_exists($name, $components)) {
+                    continue;
+                }
+
+                if (null !== $components[$name] || !str_starts_with($template, '@')) {
+                    $this->shadowedTemplates[$name][] = $template;
+                }
+
+                break;
             }
         }
 
@@ -151,7 +176,7 @@ final class ComponentInspector
             ? $this->metadataRegistry->getComponentMetadata($class)
             : $this->metadataResolver->resolve($class);
 
-        $problems = $metadata->getProblemMessages();
+        $problems = [...$metadata->getProblemMessages(), ...$this->describeShadowedTemplates($component->getName(), null)];
 
         [$template, $templateOrigin, $templateFound] = $this->describeTemplate($component, $metadata, $problems);
 
@@ -185,7 +210,7 @@ final class ComponentInspector
             ? $this->metadataRegistry->getAnonymousComponentMetadata($template)
             : $this->metadataResolver->resolveAnonymous($template);
 
-        $problems = $metadata->getProblemMessages();
+        $problems = [...$metadata->getProblemMessages(), ...$this->describeShadowedTemplates($name, $template)];
 
         $assets = [];
         foreach ($metadata->assets as $asset) {
@@ -207,6 +232,29 @@ final class ComponentInspector
             ['name' => null, 'set_by_component' => false, 'used' => $used, 'registered' => null],
             [],
             $problems,
+        );
+    }
+
+    /**
+     * The anonymous templates that have the name of the component too.
+     * Mostly the result of a repeated last segment being left out of a name
+     * (see ComponentName): `UI/Badge/Badge.html.twig` and `UI/Badge.html.twig`,
+     * or the class `App\Component\UI\Badge`, are all `UI:Badge`. Twig
+     * Components renders a class over a template, and the first template its
+     * finder finds over the others; nothing tells when it happens, as nothing
+     * builds a container from a template.
+     *
+     * @param string|null $template the template rendered under the name; null for the component class
+     *
+     * @return list<string>
+     */
+    private function describeShadowedTemplates(string $name, ?string $template): array
+    {
+        return array_map(
+            static fn (string $shadowed): string => null === $template
+                ? \sprintf('The anonymous component "%s" is named "%s" too, and is never rendered: the component class has the name. Rename or move the template, or give the class another name with #[AsSdcComponent(\'…\')] or #[AsTwigComponent(\'…\')].', $shadowed, $name)
+                : \sprintf('The anonymous component "%s" is named "%s" too, and is never rendered: "%s" is rendered under that name. Rename or move one of the templates.', $shadowed, $name, $template),
+            $this->shadowedTemplates[$name] ?? [],
         );
     }
 

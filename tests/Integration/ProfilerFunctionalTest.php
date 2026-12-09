@@ -51,7 +51,7 @@ final class ProfilerFunctionalTest extends FunctionalTestCase
         $this->assertSame(RequestTrace::OUTCOME_INJECTED, $collector->getOutcome());
 
         $components = array_column($collector->getComponents(), null, 'name');
-        $this->assertSame(['Profiler:Card', 'Anonymous:Notice:Notice', 'Anonymous:Icon:Icon', 'Preload:Hero'], array_keys($components));
+        $this->assertSame(['Profiler:Card', 'Anonymous:Notice', 'Anonymous:Icon', 'Preload:Hero'], array_keys($components));
         $this->assertSame(Card::class, $components['Profiler:Card']['class']);
         $this->assertSame('Profiler/Card.html.twig', $components['Profiler:Card']['template']);
         $this->assertSame(2, $components['Profiler:Card']['render_count']);
@@ -63,7 +63,7 @@ final class ProfilerFunctionalTest extends FunctionalTestCase
             ],
             self::sources($components['Profiler:Card']['assets']),
         );
-        $this->assertNull($components['Anonymous:Notice:Notice']['class']);
+        $this->assertNull($components['Anonymous:Notice']['class']);
         $this->assertSame(Hero::class, $components['Preload:Hero']['class']);
         $this->assertSame(5, $collector->getRenderCount());
 
