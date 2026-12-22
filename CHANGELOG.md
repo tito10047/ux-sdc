@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-22
+
+### Changed
+
+- Component icons (experimental) are off by default. They implement the
+  `@internal` `IconRegistryInterface` of symfony/ux-icons, which made Symfony's
+  `DebugClassLoader` log a deprecation on every container build in debug mode, also
+  in applications that do not use them. Turn them on with `ux_sdc.icons: true`. See
+  [UPGRADE.md](UPGRADE.md#component-icons-are-off-by-default) ([#21]).
+
 ## [1.0.0] - 2026-12-09
 
 1.0 defines the public API of the bundle — see *Backward compatibility* in the
@@ -321,6 +331,9 @@ documentation moved from the README to [`docs/`](docs/installation.md).
 
 - **Breaking Change**: Renamed `UxSdcBundle` to `SdcBundle` to follow official Symfony bundle naming conventions and reflect the updated bundle name `Tito10047\UX\Sdc\SdcBundle`.
 
+[1.1.0]: https://github.com/tito10047/ux-sdc/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/tito10047/ux-sdc/compare/0.4.0...1.0.0
 [0.4.0]: https://github.com/tito10047/ux-sdc/compare/0.3.1...0.4.0
 [0.3.0]: https://github.com/tito10047/ux-sdc/compare/0.2.0...0.3.0
+
+[#21]: https://github.com/tito10047/ux-sdc/issues/21

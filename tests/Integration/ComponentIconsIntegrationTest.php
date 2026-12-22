@@ -121,6 +121,17 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
         $this->assertSame(realpath(__DIR__ . '/Fixtures/Component/IconDemo'), $directory);
     }
 
+    public function testIsOffByDefault(): void
+    {
+        self::bootKernel(self::withIcons(['configs' => []]));
+        $container = self::getContainer();
+
+        $this->assertFalse($container->has('ux_sdc.icons.registry'));
+
+        $html = $container->get('twig')->render('component_icons.html.twig');
+        $this->assertStringContainsString('GLOBAL-ARROW', $this->part($html, 'func'));
+    }
+
     public function testCanBeDisabled(): void
     {
         self::bootKernel(self::withIcons(['configs' => ['icons' => false]]));
@@ -155,6 +166,7 @@ class ComponentIconsIntegrationTest extends IntegrationTestCase
     private static function withIcons(array $options): array
     {
         return $options + [
+            'configs' => ['icons' => true],
             'bundles' => [new UXIconsBundle()],
             'extensions' => ['ux_icons' => [
                 'icon_dir' => '%kernel.project_dir%/tests/Integration/Fixtures/icons',

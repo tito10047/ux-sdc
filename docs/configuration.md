@@ -43,9 +43,9 @@ ux_sdc:
         # Cascade layer the generated stylesheet wraps its rule in, e.g. "components" for @layer components { … }; the --css-layer option overrides it. Null: the rule is not in a layer.
         css_layer:            null
 
-    # Experimental. Icons kept in the component's own folder: a bare name in the component's template, ux_icon('arrow') or <twig:ux:icon name="arrow" />, renders the arrow.svg next to it. Takes effect only with symfony/ux-icons 2.36.1+ installed and its bundle enabled. Accepts false as a shorthand for "enabled: false".
+    # Experimental. Icons kept in the component's own folder: a bare name in the component's template, ux_icon('arrow') or <twig:ux:icon name="arrow" />, renders the arrow.svg next to it. Takes effect only with symfony/ux-icons 2.36.1+ installed and its bundle enabled. Off by default: it implements an internal interface of ux-icons, which Symfony's DebugClassLoader reports as a deprecation. Accepts true as a shorthand for "enabled: true".
     icons:
-        enabled:              true
+        enabled:              false
 
         # Folder inside the component for its icons, e.g. "icons" for Alert/icons/arrow.svg. Empty: the component folder itself.
         subdir:               ''
