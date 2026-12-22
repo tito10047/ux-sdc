@@ -254,7 +254,7 @@ final class SdcExtension extends Extension implements PrependExtensionInterface
     private function registerIcons(ContainerBuilder $container, array $config): void
     {
         // IconFactory arrived in ux-icons 2.36.1; older versions leave the feature off.
-        if (!($config['icons']['enabled'] ?? true) || !interface_exists(IconRegistryInterface::class) || !class_exists(IconFactory::class)) {
+        if (!($config['icons']['enabled'] ?? false) || !interface_exists(IconRegistryInterface::class) || !class_exists(IconFactory::class)) {
             return;
         }
 

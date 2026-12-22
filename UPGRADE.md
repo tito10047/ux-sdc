@@ -1,5 +1,27 @@
 # Upgrading
 
+## From 1.0 to 1.1
+
+### Component icons are off by default
+
+- **Before:** with symfony/ux-icons installed, `ux_sdc.icons` was on unless set to
+  `false`.
+- **After:** it is off unless set to `true`. The feature implements an internal
+  interface of ux-icons, and with it on, Symfony's `DebugClassLoader` logs a
+  deprecation on every container build in debug mode.
+- **What to do:** if your components keep icons in their folders (a bare
+  `ux_icon('arrow')` in a component template, or an `sdc:…` name), turn the feature on
+  and run `bin/console cache:clear` so the templates are compiled again:
+
+  ```yaml
+  # config/packages/ux_sdc.yaml
+  ux_sdc:
+      icons: true
+  ```
+
+  Without it, a bare name in a component template renders the global icon of that
+  name, and an `sdc:…` name is not found.
+
 ## From 0.4 to 1.0
 
 Most applications need five things:

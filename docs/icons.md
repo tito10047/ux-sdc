@@ -1,6 +1,8 @@
 # Component icons
 
 > **Experimental.** Requires [`symfony/ux-icons`](https://symfony.com/bundles/ux-icons/current/index.html) 2.36.1+ or 3.x with its bundle enabled; without it, the feature is off. Not covered by the [backward compatibility promise](../README.md#backward-compatibility) yet: the `icons` options, the `sdc:` names and `ux:sdc:icons:import` may change in a minor release.
+>
+> **Off by default.** The bundle serves component icons through an interface that ux-icons marks `@internal`, so with the feature on, Symfony's `DebugClassLoader` logs a deprecation on every container build in debug mode (`…ContainerDeprecations.log`, the profiler, and PHPUnit with `failOnDeprecation`). Turn it on with `ux_sdc.icons: true` once you accept that; a later version is to move it to the public API of ux-icons.
 
 An icon used by a single component can live in that component's folder, next to its template, CSS and JS, instead of in the global `assets/icons/`:
 
@@ -81,7 +83,7 @@ An icon the component already has is kept unless you pass `--force`. Icons are s
 # config/packages/ux_sdc.yaml
 ux_sdc:
     icons:
-        enabled: true             # false turns the feature off
+        enabled: true             # off by default
         subdir: ''                # 'icons' → src_component/Alert/icons/arrow.svg
         fallback_to_global: true  # false: a bare name the component lacks is an error
 
